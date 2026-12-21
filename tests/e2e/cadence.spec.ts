@@ -239,3 +239,280 @@ test.describe('Cadence v0.1.0 E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test.describe('Cadence v0.2.0 E2E', () => {
+  test('7. opens Reports modal, verifies Daily KPIs, distribution bar, exports, and Monthly holiday row (0m target)', async ({
+    page,
+  }) => {
+    // Arrange
+    const consoleErrors: string[] = [];
+    const failedUrls: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} [${msg.location().url}]`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) failedUrls.push(`${res.status()} ${res.url()}`);
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+    const currentYear = new Date().getUTCFullYear();
+
+    // Act — open Reports modal on Daily tab
+    await page.getByTestId('open-reports-btn').click();
+    const reportsDialog = page.getByRole('dialog', { name: 'Activity & Hours Reports' });
+    await expect(reportsDialog).toBeVisible();
+    await expect(reportsDialog.getByText('Worked / Target')).toBeVisible();
+    await expect(reportsDialog.getByText('Balance', { exact: true })).toBeVisible();
+    await expect(reportsDialog.getByText('Lunch Duration')).toBeVisible();
+    await expect(reportsDialog.getByText('Wellness Adherence')).toBeVisible();
+    const distributionBar = reportsDialog.getByRole('img', { name: /Time Distribution/i });
+    const distributionBarVisible = await distributionBar.isVisible();
+    const exportCsvBtn = reportsDialog.getByRole('button', { name: 'Export CSV' });
+    const copyMdBtn = reportsDialog.getByRole('button', { name: 'Copy Markdown' });
+
+    // Trigger CSV export download
+    const csvDownloadPromise = page.waitForEvent('download');
+    await exportCsvBtn.click();
+    const csvDownload = await csvDownloadPromise;
+    const csvSuggestedName = csvDownload.suggestedFilename();
+
+    // Switch to Monthly tab and ensure December is selected so Christmas holiday row is visible
+    await reportsDialog.getByRole('tab', { name: 'Monthly Report' }).click();
+    await reportsDialog.getByLabel('Select Month').fill(`${currentYear}-12`);
+    const holidayRow = reportsDialog.locator('tr[data-holiday="true"]').first();
+    await expect(holidayRow).toBeVisible();
+
+    // Assert
+    expect(distributionBarVisible).toBe(true);
+    await expect(exportCsvBtn).toBeVisible();
+    await expect(copyMdBtn).toBeVisible();
+    expect(csvSuggestedName).toMatch(/^cadence-report-\d{4}-\d{2}-\d{2}\.csv$/);
+    await expect(holidayRow).toContainText('0m target');
+    await expect(holidayRow).toContainText('Holiday');
+    expect(failedUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('8. manages Settings -> Holidays tab with independent country_code, sync, and persisted custom municipal holiday', async ({
+    page,
+  }) => {
+    // Arrange
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+    const currentYear = new Date().getUTCFullYear();
+    const municipalDate = `${currentYear}-01-25`;
+
+    // Act — open Settings -> Holidays tab
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole('tab', { name: 'Holidays' }).click();
+    await expect(settingsDialog.getByText(/Independent from UI language\./i)).toBeVisible();
+
+    // Sync public holidays
+    await settingsDialog.getByRole('button', { name: /Sync BrasilAPI \/ Nager\.Date/i }).click();
+    await expect(settingsDialog.getByTestId('holidays-feedback')).toContainText(
+      'Holidays synced successfully.',
+    );
+
+    // Add custom municipal holiday
+    await settingsDialog.getByLabel('Holiday Date').fill(municipalDate);
+    await settingsDialog.getByLabel('Holiday Name').fill('City Anniversary');
+    await settingsDialog.getByLabel('Scope').selectOption('municipal');
+    await settingsDialog.getByRole('button', { name: 'Add Holiday' }).click();
+    await expect(settingsDialog.getByTestId('holidays-feedback')).toContainText(
+      'Custom holiday added.',
+    );
+
+    // Close and re-open Settings -> Holidays tab to confirm persistence
+    await settingsDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(settingsDialog).toBeHidden();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const reopenedDialog = page.getByRole('dialog', { name: 'Preferences' });
+    await reopenedDialog.getByRole('tab', { name: 'Holidays' }).click();
+    const holidaysList = reopenedDialog.getByTestId('holidays-list');
+
+    // Assert
+    await expect(reopenedDialog.getByText(/Country:\s*BR/i)).toBeVisible();
+    await expect(reopenedDialog.getByText(/Independent from UI language\./i)).toBeVisible();
+    await expect(holidaysList).toContainText('City Anniversary');
+    await expect(holidaysList).toContainText(municipalDate);
+    await expect(holidaysList).toContainText('Municipal');
+  });
+
+  test('9. verifies Settings -> Backup & Data notice, sanitized export, Merge/Replace import, and secret/malformed rejection', async ({
+    page,
+  }) => {
+    // Arrange
+    const forbiddenKeys = [
+      'tokens',
+      'secrets',
+      'refresh_token',
+      'access_token',
+      'client_secret',
+      'api_key',
+      'pat',
+      'password',
+    ];
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+
+    // Act — open Settings -> Backup & Data tab
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
+    await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole('tab', { name: 'Backup & Data' }).click();
+
+    // Export sanitized full backup JSON and capture contents
+    const downloadPromise = page.waitForEvent('download');
+    await settingsDialog.getByRole('button', { name: 'Full Backup' }).click();
+    const download = await downloadPromise;
+    const downloadStream = await download.createReadStream();
+    const chunks: Buffer[] = [];
+    if (downloadStream) {
+      for await (const chunk of downloadStream) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+    }
+    const exportedJson = Buffer.concat(chunks).toString('utf-8');
+    const parsedExport = JSON.parse(exportedJson) as Record<string, unknown>;
+    const exportedLower = exportedJson.toLowerCase();
+
+    const fileInput = settingsDialog.getByTestId('backup-file-input');
+    const feedback = settingsDialog.getByTestId('backup-feedback');
+
+    // Import valid JSON in Merge mode
+    await settingsDialog.getByLabel('Import Mode').selectOption('merge');
+    await fileInput.setInputFiles({
+      name: 'cadence-merge.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(exportedJson, 'utf-8'),
+    });
+    await expect(feedback).toContainText('Backup imported successfully.');
+    const mergeFeedback = (await feedback.textContent()) ?? '';
+
+    // Import valid JSON in Replace mode
+    await settingsDialog.getByLabel('Import Mode').selectOption('replace');
+    await fileInput.setInputFiles({
+      name: 'cadence-replace.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(exportedJson, 'utf-8'),
+    });
+    await expect(feedback).toContainText('Backup imported successfully.');
+    const replaceFeedback = (await feedback.textContent()) ?? '';
+
+    // Reject malformed JSON
+    await fileInput.setInputFiles({
+      name: 'cadence-malformed.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('{ invalid json', 'utf-8'),
+    });
+    const malformedFeedback = (await feedback.textContent()) ?? '';
+
+    // Reject nested refresh_token backup
+    const withRefreshToken = JSON.stringify({
+      ...parsedExport,
+      workday_settings: {
+        ...(parsedExport.workday_settings as Record<string, unknown>),
+        refresh_token: 'rt_leaked_value',
+      },
+    });
+    await fileInput.setInputFiles({
+      name: 'cadence-refresh-token.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(withRefreshToken, 'utf-8'),
+    });
+    const refreshTokenFeedback = (await feedback.textContent()) ?? '';
+
+    // Reject top-level client_secret backup
+    const withClientSecret = JSON.stringify({
+      ...parsedExport,
+      client_secret: 'cs_leaked_value',
+    });
+    await fileInput.setInputFiles({
+      name: 'cadence-client-secret.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(withClientSecret, 'utf-8'),
+    });
+    const clientSecretFeedback = (await feedback.textContent()) ?? '';
+
+    // Assert
+    await expect(
+      settingsDialog.getByText(/OS Keychain and are never exported/i),
+    ).toBeVisible();
+    expect(parsedExport.schema_version).toBe('1.0');
+    expect(parsedExport.app).toBe('cadence');
+    for (const key of forbiddenKeys) {
+      expect(exportedLower).not.toContain(`"${key}"`);
+    }
+    expect(mergeFeedback).toContain('Backup imported successfully.');
+    expect(replaceFeedback).toContain('Backup imported successfully.');
+    expect(malformedFeedback).toContain('Invalid JSON backup file.');
+    expect(refreshTokenFeedback).toContain('refresh_token');
+    expect(clientSecretFeedback).toContain('client_secret');
+  });
+
+  test('10. tests Local AI Deterministic Mode, edits built-in skill, and runs Timeline AI Rebalance with zero console errors', async ({
+    page,
+  }) => {
+    // Arrange
+    const consoleErrors: string[] = [];
+    const failedUrls: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} [${msg.location().url}]`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) failedUrls.push(`${res.status()} ${res.url()}`);
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+
+    // Act — open Integrations -> Local AI & Skills tab
+    await page.getByRole('button', { name: 'Integrations' }).click();
+    const integrationsDialog = page.getByRole('dialog', { name: 'Calendar Integrations' });
+    await expect(integrationsDialog).toBeVisible();
+    await integrationsDialog.getByRole('tab', { name: 'Local AI & Skills' }).click();
+
+    // Test connection (Deterministic Mode)
+    await integrationsDialog.getByRole('button', { name: 'Test Connection' }).click();
+    const healthPill = integrationsDialog.getByTestId('local-ai-health-pill');
+    await expect(healthPill).toHaveText('Deterministic Mode');
+
+    // Search & edit built-in skill prompt
+    await integrationsDialog.getByLabel('Search skills…').fill('rebalancer');
+    const skillBtn = integrationsDialog.getByTestId('skills-list').getByRole('button', {
+      name: /Day Rebalancer/i,
+    });
+    await expect(skillBtn).toBeVisible();
+    await skillBtn.click();
+
+    const promptArea = integrationsDialog.getByLabel('System Prompt (Markdown)');
+    const originalPrompt = await promptArea.inputValue();
+    await promptArea.fill(`${originalPrompt}\n# E2E refinement note`);
+    await integrationsDialog.getByRole('button', { name: 'Save Skill' }).click();
+    await expect(integrationsDialog.getByTestId('skill-feedback')).toContainText('Skill saved.');
+
+    // Close modal and trigger AI Rebalance on the timeline
+    await integrationsDialog.getByRole('button', { name: 'Close' }).last().click();
+    await expect(integrationsDialog).toBeHidden();
+    await page.getByTestId('ai-rebalance-btn').click();
+    const rebalanceNotice = page.getByTestId('rebalance-notice');
+    await expect(rebalanceNotice).toBeVisible();
+
+    // Assert
+    await expect(rebalanceNotice).toContainText(/Rebalanced deterministically/i);
+    await expect(rebalanceNotice).toContainText('Deterministic Fallback');
+    expect(failedUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+});
