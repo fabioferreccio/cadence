@@ -1,0 +1,425 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Account, CadenceClient, Locale, SleepGapDetectedEvent } from './api/cadenceClient';
+import { ActionableToast } from './components/ActionableToast';
+import { CalmBreakCard } from './components/CalmBreakCard';
+import { HeaderBar } from './components/HeaderBar';
+import { ConnectionsCard } from './features/ConnectionsCard';
+import { DailyTimeline } from './features/DailyTimeline';
+import { FloatingMiniWidget } from './features/FloatingMiniWidget';
+import { HealthCard } from './features/HealthCard';
+import { IntegrationsModal } from './features/modals/IntegrationsModal';
+import { NewLocalEventModal } from './features/modals/NewLocalEventModal';
+import { OnboardingModal } from './features/modals/OnboardingModal';
+import { SettingsModal, type SettingsTab } from './features/modals/SettingsModal';
+import { SleepGapModal } from './features/modals/SleepGapModal';
+import { WindDownModal } from './features/modals/WindDownModal';
+import { TimecardCard } from './features/TimecardCard';
+import { CadenceProvider } from './hooks/CadenceClientContext';
+import {
+  useAuthorizeOvertime,
+  useBootstrapState,
+  useCompleteOnboarding,
+  useConnectIcsAccount,
+  useConnectOAuthAccount,
+  useCreateLocalEvent,
+  useDisconnectAccount,
+  useHideCalendarSlot,
+  useLogWellness,
+  usePunchTimecard,
+  useResolveSleepGap,
+  useSaveSettings,
+  useSetManualDnd,
+  useSetMiniWidgetVisibility,
+  useSyncCalendars,
+  useTimerAction,
+} from './hooks/useCadenceData';
+import { useCadenceEvents } from './hooks/useCadenceEvents';
+import { useI18n } from './hooks/useI18n';
+import { useTheme } from './hooks/useTheme';
+
+function isMiniWidgetSurface(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('surface') === 'mini-widget';
+}
+
+function CadenceShell() {
+  const miniWidgetOnly = useMemo(() => isMiniWidgetSurface(), []);
+  const { data: state, isLoading, isError, error, refetch } = useBootstrapState();
+
+  const [sleepGapOverride, setSleepGapOverride] = useState<SleepGapDetectedEvent | null>(null);
+  const handleSleepGapDetected = useCallback((payload: SleepGapDetectedEvent) => {
+    setSleepGapOverride(payload);
+  }, []);
+
+  const eventState = useCadenceEvents(handleSleepGapDetected);
+
+  const saveSettings = useSaveSettings();
+  const completeOnboarding = useCompleteOnboarding();
+  const punchTimecard = usePunchTimecard();
+  const authorizeOvertime = useAuthorizeOvertime();
+  const logWellness = useLogWellness();
+  const timerAction = useTimerAction();
+  const createLocalEvent = useCreateLocalEvent();
+  const hideCalendarSlot = useHideCalendarSlot();
+  const setManualDnd = useSetManualDnd();
+  const syncCalendars = useSyncCalendars();
+  const connectIcs = useConnectIcsAccount();
+  const connectOAuth = useConnectOAuthAccount();
+  const disconnectAccount = useDisconnectAccount();
+  const resolveSleepGap = useResolveSleepGap();
+  const setMiniWidgetVisibility = useSetMiniWidgetVisibility();
+
+  const locale: Locale = state?.settings.locale ?? 'en';
+  const t = useI18n(locale);
+  const resolvedTheme = useTheme(state?.settings.theme ?? 'dark');
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('workday');
+  const [newEventOpen, setNewEventOpen] = useState(false);
+  const [integrationsOpen, setIntegrationsOpen] = useState(false);
+  const [reconnectAccount, setReconnectAccount] = useState<Account | null>(null);
+  const [windDownOpen, setWindDownOpen] = useState(false);
+  const [showMiniWidgetPreview, setShowMiniWidgetPreview] = useState(false);
+  const [toastOpen, setToastOpen] = useState(false);
+  const [calmBreakOpen, setCalmBreakOpen] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  useEffect(() => {
+    if (miniWidgetOnly) {
+      document.body.classList.add('mini-widget-surface');
+      return () => document.body.classList.remove('mini-widget-surface');
+    }
+    return undefined;
+  }, [miniWidgetOnly]);
+
+  useEffect(() => {
+    if (state?.dnd.suppress_tier2_tier3) {
+      setToastOpen(false);
+      setCalmBreakOpen(false);
+    }
+  }, [state?.dnd.suppress_tier2_tier3]);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-6 text-sm" style={{ color: 'var(--muted)' }}>
+        {t.common.loading}
+      </div>
+    );
+  }
+
+  if (isError || !state) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
+        <h1 className="text-base font-semibold" style={{ color: 'var(--danger-text)' }}>
+          {t.common.errorTitle}
+        </h1>
+        <p className="max-w-md text-xs" style={{ color: 'var(--muted)' }}>
+          {error instanceof Error ? error.message : String(error ?? 'Unknown error')}
+        </p>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          className="cursor-pointer rounded-lg border px-4 py-2 text-xs font-semibold"
+          style={{
+            backgroundColor: 'var(--surface-2)',
+            borderColor: 'var(--border-strong)',
+            color: 'var(--text)',
+          }}
+        >
+          {t.common.retry}
+        </button>
+      </div>
+    );
+  }
+
+  const upNextBlocks = state.blocks
+    .filter((block) => block.status === 'planned' && block.id !== state.timer.active_block_id)
+    .slice(0, 4);
+
+  if (miniWidgetOnly) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-transparent p-2">
+        <FloatingMiniWidget
+          timer={state.timer}
+          dnd={state.dnd}
+          fadeIdle={state.settings.widget_fade_idle}
+          upNextBlocks={upNextBlocks}
+          locale={locale}
+          standalone
+          t={t}
+          onTimerAction={(action, snoozeMin) => timerAction.mutate({ action, snoozeMin })}
+        />
+      </main>
+    );
+  }
+
+  const activeSleepGap = sleepGapOverride ?? state.pending_sleep_gap;
+  const isSyncing = eventState.isSyncing || syncCalendars.isPending;
+
+  const handleOpenSettings = (tab: SettingsTab = 'workday') => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
+
+  const handleLocaleChange = (nextLocale: Locale) => {
+    // Locale and country_code remain strictly decoupled.
+    saveSettings.mutate({
+      ...state.settings,
+      locale: nextLocale,
+    });
+  };
+
+  const handleToggleTheme = () => {
+    saveSettings.mutate({
+      ...state.settings,
+      theme: resolvedTheme === 'dark' ? 'light' : 'dark',
+    });
+  };
+
+  const handleToggleDnd = () => {
+    setManualDnd.mutate(!state.dnd.active);
+  };
+
+  const handleToggleMiniWidgetPreview = () => {
+    const next = !showMiniWidgetPreview;
+    setShowMiniWidgetPreview(next);
+    setMiniWidgetVisibility.mutate(next);
+  };
+
+  const handlePreviewToast = () => {
+    if (state.dnd.suppress_tier2_tier3) return;
+    setToastOpen(true);
+  };
+
+  const handlePreviewCalmBreak = () => {
+    if (state.dnd.suppress_tier2_tier3 || !state.settings.tier3_break_overlay) return;
+    setCalmBreakOpen(true);
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <HeaderBar
+        metrics={state.metrics}
+        locale={locale}
+        resolvedTheme={resolvedTheme}
+        dnd={state.dnd}
+        showMiniWidgetPreview={showMiniWidgetPreview}
+        t={t}
+        onLocaleChange={handleLocaleChange}
+        onToggleDnd={handleToggleDnd}
+        onToggleTheme={handleToggleTheme}
+        onOpenSettings={() => handleOpenSettings('workday')}
+        onOpenIntegrations={() => {
+          setReconnectAccount(null);
+          setIntegrationsOpen(true);
+        }}
+        onOpenWindDown={() => setWindDownOpen(true)}
+        onToggleMiniWidgetPreview={handleToggleMiniWidgetPreview}
+        onPreviewToast={handlePreviewToast}
+        onPreviewCalmBreak={handlePreviewCalmBreak}
+      />
+
+      <div className="mx-auto grid w-full max-w-[1360px] flex-1 grid-cols-1 gap-5 p-4 lg:grid-cols-[296px_minmax(0,1fr)] lg:p-6">
+        <aside className="flex flex-col gap-5" aria-label="Workday summary rail">
+          <TimecardCard
+            session={state.session}
+            lunchAllowanceMin={state.settings.lunch_duration_min}
+            locale={locale}
+            isPending={punchTimecard.isPending}
+            t={t}
+            onPunch={(punch) => punchTimecard.mutate(punch)}
+          />
+
+          <HealthCard
+            wellness={state.wellness}
+            isPending={logWellness.isPending}
+            t={t}
+            onLogWater={() => logWellness.mutate('water')}
+            onLogStretch={() => logWellness.mutate('stretch')}
+            onEditGoals={() => handleOpenSettings('wellness')}
+          />
+
+          <ConnectionsCard
+            accounts={state.accounts}
+            syncingAccountIds={eventState.syncingAccountIds}
+            syncErrors={eventState.syncErrors}
+            t={t}
+            onManage={() => {
+              setReconnectAccount(null);
+              setIntegrationsOpen(true);
+            }}
+            onReconnect={(account) => {
+              setReconnectAccount(account);
+              setIntegrationsOpen(true);
+            }}
+          />
+        </aside>
+
+        <main className="min-w-0">
+          <DailyTimeline
+            workdayDate={state.workday_date}
+            settings={state.settings}
+            blocks={state.blocks}
+            calendarSlots={state.calendar_slots}
+            timer={state.timer}
+            isSyncing={isSyncing}
+            isTimerPending={timerAction.isPending}
+            locale={locale}
+            t={t}
+            onSync={() => syncCalendars.mutate()}
+            onOpenNewEvent={() => setNewEventOpen(true)}
+            onHideSlot={(slotId, hidden) => hideCalendarSlot.mutate({ slotId, hidden })}
+            onTimerAction={(action, snoozeMin) => timerAction.mutate({ action, snoozeMin })}
+          />
+        </main>
+      </div>
+
+      {showMiniWidgetPreview ? (
+        <FloatingMiniWidget
+          timer={state.timer}
+          dnd={state.dnd}
+          fadeIdle={state.settings.widget_fade_idle}
+          upNextBlocks={upNextBlocks}
+          locale={locale}
+          t={t}
+          onTimerAction={(action, snoozeMin) => timerAction.mutate({ action, snoozeMin })}
+        />
+      ) : null}
+
+      <ActionableToast
+        open={toastOpen}
+        suppressedByDnd={state.dnd.suppress_tier2_tier3}
+        t={t}
+        onDone={() => {
+          logWellness.mutate('water');
+          setToastOpen(false);
+        }}
+        onSnooze5={() => {
+          timerAction.mutate({ action: 'snooze', snoozeMin: 5 });
+          setToastOpen(false);
+        }}
+        onSkip={() => {
+          timerAction.mutate({ action: 'skip' });
+          setToastOpen(false);
+        }}
+        onDismiss={() => setToastOpen(false)}
+      />
+
+      <CalmBreakCard
+        open={calmBreakOpen}
+        suppressedByDnd={state.dnd.suppress_tier2_tier3}
+        t={t}
+        onStartBreak={() => {
+          logWellness.mutate('stretch');
+          setCalmBreakOpen(false);
+        }}
+        onDelay15={() => {
+          timerAction.mutate({ action: 'snooze', snoozeMin: 15 });
+          setCalmBreakOpen(false);
+        }}
+        onClose={() => setCalmBreakOpen(false)}
+      />
+
+      <OnboardingModal
+        open={!state.onboarding_completed}
+        initialStartTime={state.settings.start_time}
+        initialEndTime={state.settings.end_time}
+        initialLunchTime={state.settings.lunch_time}
+        isPending={completeOnboarding.isPending}
+        t={t}
+        onComplete={(startTime, endTime, lunchTime) =>
+          completeOnboarding.mutate({ startTime, endTime, lunchTime })
+        }
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        initialTab={settingsTab}
+        settings={state.settings}
+        isPending={saveSettings.isPending}
+        t={t}
+        onSave={(next) => {
+          saveSettings.mutate(next, {
+            onSuccess: () => setSettingsOpen(false),
+          });
+        }}
+        onClose={() => setSettingsOpen(false)}
+        onPreviewToast={handlePreviewToast}
+        onPreviewCalmBreak={handlePreviewCalmBreak}
+      />
+
+      <NewLocalEventModal
+        open={newEventOpen}
+        workdayDate={state.workday_date}
+        defaultStartTime={state.settings.coffee_time}
+        isPending={createLocalEvent.isPending}
+        t={t}
+        onCreate={(draft) => {
+          createLocalEvent.mutate(draft, {
+            onSuccess: () => setNewEventOpen(false),
+          });
+        }}
+        onClose={() => setNewEventOpen(false)}
+      />
+
+      <IntegrationsModal
+        open={integrationsOpen}
+        accounts={state.accounts}
+        reconnectAccount={reconnectAccount}
+        isPending={connectIcs.isPending || connectOAuth.isPending || disconnectAccount.isPending}
+        isSyncing={isSyncing}
+        t={t}
+        onConnectIcs={(input) => connectIcs.mutate(input)}
+        onConnectOAuth={(input) => connectOAuth.mutate(input)}
+        onDisconnect={(accountId) => disconnectAccount.mutate(accountId)}
+        onSyncAll={() => syncCalendars.mutate()}
+        onClose={() => {
+          setIntegrationsOpen(false);
+          setReconnectAccount(null);
+        }}
+      />
+
+      <WindDownModal
+        open={windDownOpen}
+        session={state.session}
+        wellness={state.wellness}
+        overtimeLogs={state.overtime_logs}
+        isPending={authorizeOvertime.isPending}
+        t={t}
+        onAuthorizeOvertime={(minutes, reason) => authorizeOvertime.mutate({ minutes, reason })}
+        onClose={() => setWindDownOpen(false)}
+      />
+
+      <SleepGapModal
+        gap={activeSleepGap}
+        isPending={resolveSleepGap.isPending}
+        t={t}
+        onResolve={(resolution, gapMin) => {
+          resolveSleepGap.mutate(
+            { resolution, gapMin },
+            {
+              onSuccess: () => setSleepGapOverride(null),
+            },
+          );
+        }}
+      />
+    </div>
+  );
+}
+
+export interface AppProps {
+  client?: CadenceClient;
+}
+
+export function App({ client }: AppProps) {
+  return (
+    <CadenceProvider client={client}>
+      <CadenceShell />
+    </CadenceProvider>
+  );
+}
+
+export default App;

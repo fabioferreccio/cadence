@@ -624,7 +624,7 @@ export function createInMemoryCadenceClient(
     }
   };
 
-  let state: BootstrapState = {
+  const state: BootstrapState = {
     workday_date: workdayDate,
     onboarding_completed: overrides.onboarding_completed ?? false,
     settings,

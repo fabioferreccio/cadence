@@ -1,0 +1,103 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '../App';
+import { createInMemoryCadenceClient } from '../api/cadenceClient';
+
+describe('Settings, Accessibility, Theme & Decoupled i18n', () => {
+  it('switches locale independently without altering country_code', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const client = createInMemoryCadenceClient({
+      onboarding_completed: true,
+      settings: {
+        ...createInMemoryCadenceClient().getState().settings,
+        locale: 'en',
+        country_code: 'US',
+      },
+    });
+    render(<App client={client} />);
+    const langSelect = await screen.findByLabelText('Language');
+
+    // Act
+    await user.selectOptions(langSelect, 'pt-BR');
+    const ptHeading = await screen.findByRole('heading', { name: 'Ponto do Dia' });
+    const nextSettings = client.getState().settings;
+
+    // Assert
+    expect(ptHeading).toBeInTheDocument();
+    expect(nextSettings.locale).toBe('pt-BR');
+    expect(nextSettings.country_code).toBe('US');
+  });
+
+  it('toggles Light mode on document root and body', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const client = createInMemoryCadenceClient({ onboarding_completed: true });
+    render(<App client={client} />);
+    const themeBtn = await screen.findByRole('button', { name: 'Light' });
+
+    // Act
+    await user.click(themeBtn);
+    await screen.findByRole('button', { name: 'Dark' });
+
+    // Assert
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.body).toHaveClass('light');
+  });
+
+  it('navigates all 3 Settings tabs with accessible roles and saves via Preferences modal', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const client = createInMemoryCadenceClient({ onboarding_completed: true });
+    render(<App client={client} />);
+    const settingsBtn = await screen.findByRole('button', { name: 'Settings' });
+
+    // Act
+    await user.click(settingsBtn);
+    const dialog = await screen.findByRole('dialog', { name: 'Preferences' });
+    await user.click(within(dialog).getByRole('tab', { name: 'Wellness & Breaks' }));
+    const waterGoalInput = await within(dialog).findByLabelText('Water goal (cups)');
+    await user.clear(waterGoalInput);
+    await user.type(waterGoalInput, '10');
+    await user.click(within(dialog).getByRole('tab', { name: 'Desktop & Shortcuts' }));
+    await user.selectOptions(within(dialog).getByLabelText('Interface language (locale)'), 'es');
+    await user.click(within(dialog).getByRole('button', { name: 'Save Preferences' }));
+    const esHeading = await screen.findByRole('heading', { name: 'Registro Diario' });
+
+    // Assert
+    expect(esHeading).toBeInTheDocument();
+    expect(client.getState().settings.water_goal_cups).toBe(10);
+    expect(client.getState().settings.country_code).toBe('BR');
+  });
+
+  it('shows expired account Reconnect CTA and roadmap rows in ConnectionsCard', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const client = createInMemoryCadenceClient({
+      onboarding_completed: true,
+      accounts: [
+        {
+          id: 'acc-gcal-exp',
+          provider: 'google_calendar',
+          label: 'Work Google',
+          base_url: null,
+          auth_status: 'expired',
+          is_enabled: true,
+          last_synced_at: null,
+        },
+      ],
+    });
+    render(<App client={client} />);
+    const reconnectBtn = await screen.findByRole('button', { name: 'Reconnect' });
+
+    // Act
+    await user.click(reconnectBtn);
+    const dialog = await screen.findByRole('dialog', { name: 'Calendar Integrations' });
+    const keychainNote = within(dialog).getByText(/OS Keychain/i);
+
+    // Assert
+    expect(keychainNote).toBeInTheDocument();
+    expect(screen.getByText('Local AI · v0.2.0')).toBeInTheDocument();
+    expect(screen.getByText('Slack FIFO & Dev Tasks · v0.3.0')).toBeInTheDocument();
+  });
+});

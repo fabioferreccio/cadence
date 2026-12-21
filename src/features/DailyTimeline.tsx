@@ -1,0 +1,306 @@
+import { useState } from 'react';
+import { Eye, EyeOff, Plus, RefreshCw } from 'lucide-react';
+import type {
+  CalendarSlot,
+  Locale,
+  ScheduleBlock,
+  TimerAction,
+  TimerSnapshot,
+  WorkdaySettings,
+} from '../api/cadenceClient';
+import {
+  getBlockCategory,
+  getCategoryBorderVar,
+  getCategoryColorVar,
+  getCategorySoftVar,
+  getCategoryTextVar,
+  type TimelineFilter,
+} from '../components/blockMeta';
+import { formatDateHeading, formatTimeFromIso, type Translations } from '../hooks/useI18n';
+import { ActiveTimerStrip } from './ActiveTimerStrip';
+
+export interface DailyTimelineProps {
+  workdayDate: string;
+  settings: WorkdaySettings;
+  blocks: ScheduleBlock[];
+  calendarSlots: CalendarSlot[];
+  timer: TimerSnapshot;
+  isSyncing: boolean;
+  isTimerPending: boolean;
+  locale: Locale;
+  t: Translations;
+  onSync: () => void;
+  onOpenNewEvent: () => void;
+  onHideSlot: (slotId: string, hidden: boolean) => void;
+  onTimerAction: (action: TimerAction, snoozeMin?: number) => void;
+}
+
+const FILTERS: TimelineFilter[] = ['all', 'focus', 'wellness', 'meetings', 'triage'];
+
+export function DailyTimeline({
+  workdayDate,
+  settings,
+  blocks,
+  calendarSlots,
+  timer,
+  isSyncing,
+  isTimerPending,
+  locale,
+  t,
+  onSync,
+  onOpenNewEvent,
+  onHideSlot,
+  onTimerAction,
+}: DailyTimelineProps) {
+  const [filter, setFilter] = useState<TimelineFilter>('all');
+
+  const filteredBlocks = blocks.filter((block) => {
+    if (filter === 'all') return true;
+    return getBlockCategory(block.block_type) === filter;
+  });
+
+  const upNextBlocks = blocks
+    .filter((block) => block.status === 'planned' && block.id !== timer.active_block_id)
+    .slice(0, 3);
+
+  const hiddenSlots = calendarSlots.filter((slot) => slot.hidden_locally);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-base font-semibold tracking-tight">
+            {t.timeline.title} · {formatDateHeading(workdayDate, locale)}
+          </h1>
+          <p className="mt-0.5 text-xs tabular-nums" style={{ color: 'var(--muted)' }}>
+            {t.timeline.workdaySummary} {settings.start_time}–{settings.end_time} · Pomodoro{' '}
+            {settings.pomodoro_min}/{settings.short_break_min}/{settings.long_break_min}m
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={isSyncing}
+            onClick={onSync}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--surface-2)',
+              borderColor: 'var(--border)',
+              color: 'var(--text)',
+            }}
+          >
+            <RefreshCw
+              size={13}
+              aria-hidden="true"
+              className={isSyncing ? 'animate-spin' : undefined}
+            />
+            {isSyncing ? t.timeline.syncing : t.timeline.sync}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenNewEvent}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--emerald-soft)',
+              borderColor: 'var(--emerald-border)',
+              color: 'var(--emerald-text)',
+            }}
+          >
+            <Plus size={13} aria-hidden="true" />
+            {t.timeline.newEvent.replace(/^\+\s*/, '')}
+          </button>
+        </div>
+      </div>
+
+      <ActiveTimerStrip
+        timer={timer}
+        upNextBlocks={upNextBlocks}
+        locale={locale}
+        isPending={isTimerPending}
+        t={t}
+        onTimerAction={onTimerAction}
+      />
+
+      <div
+        role="group"
+        aria-label="Timeline filters"
+        className="flex flex-wrap items-center gap-1.5"
+      >
+        {FILTERS.map((key) => {
+          const active = filter === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setFilter(key)}
+              className="cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition"
+              style={
+                active
+                  ? {
+                      backgroundColor: 'var(--focus)',
+                      borderColor: 'var(--focus)',
+                      color: '#ffffff',
+                    }
+                  : {
+                      backgroundColor: 'var(--surface)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--muted)',
+                    }
+              }
+            >
+              {t.timeline.filters[key]}
+            </button>
+          );
+        })}
+      </div>
+
+      {isSyncing ? (
+        <div
+          aria-label={t.timeline.syncing}
+          data-testid="sync-skeleton"
+          className="flex flex-col gap-2"
+        >
+          <div className="cadence-skeleton h-12 rounded-xl border" style={{ borderColor: 'var(--border)' }} />
+          <div className="cadence-skeleton h-12 rounded-xl border" style={{ borderColor: 'var(--border)' }} />
+        </div>
+      ) : null}
+
+      {filteredBlocks.length === 0 ? (
+        <div
+          className="cadence-surface rounded-xl p-6 text-center text-xs"
+          style={{ color: 'var(--muted)' }}
+        >
+          {t.timeline.emptyFiltered}
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-2" data-testid="timeline-list">
+          {filteredBlocks.map((block) => {
+            const category = getBlockCategory(block.block_type);
+            const isActive = block.id === timer.active_block_id;
+            const isDone = block.status === 'completed' || block.status === 'skipped';
+            const calendarSlotId = block.calendar_slot_id;
+
+            return (
+              <li
+                key={block.id}
+                data-block-id={block.id}
+                className="cadence-surface grid grid-cols-[62px_1fr_auto] items-center gap-3 rounded-xl px-3.5 py-2.5 transition"
+                style={{
+                  borderLeftWidth: '3px',
+                  borderLeftColor: getCategoryColorVar(category),
+                  borderColor: isActive ? 'var(--focus-border)' : undefined,
+                  boxShadow: isActive ? '0 0 0 1px var(--focus-border), var(--shadow-sm)' : undefined,
+                  opacity: isDone ? 0.56 : 1,
+                }}
+              >
+                <div className="text-xs font-semibold tabular-nums" style={{ color: 'var(--muted)' }}>
+                  <div>{formatTimeFromIso(block.start_at, locale)}</div>
+                  <div className="text-[10px] font-normal">
+                    {formatTimeFromIso(block.end_at, locale)}
+                  </div>
+                </div>
+
+                <div className="min-w-0">
+                  <div
+                    className={`truncate text-sm font-semibold ${isDone ? 'line-through' : ''}`}
+                    title={block.title}
+                  >
+                    {block.title}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                      style={{
+                        color: getCategoryTextVar(category),
+                        backgroundColor: getCategorySoftVar(category),
+                        border: `1px solid ${getCategoryBorderVar(category)}`,
+                      }}
+                    >
+                      {t.timeline.blockTypes[block.block_type]}
+                    </span>
+                    <span className="text-[10px]" style={{ color: 'var(--muted)' }}>
+                      {t.timeline.blockStatuses[block.status]}
+                    </span>
+                    {block.source === 'manual' ? (
+                      <span
+                        className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--surface-2)',
+                          color: 'var(--muted)',
+                        }}
+                      >
+                        {t.timeline.localTag}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {calendarSlotId ? (
+                    <button
+                      type="button"
+                      onClick={() => onHideSlot(calendarSlotId, true)}
+                      aria-label={`${t.timeline.hideLocally} ${block.title}`}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--surface-2)',
+                        borderColor: 'var(--border)',
+                        color: 'var(--text)',
+                      }}
+                    >
+                      <EyeOff size={12} aria-hidden="true" />
+                      {t.timeline.hideLocally}
+                    </button>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {hiddenSlots.length > 0 ? (
+        <section
+          aria-label={t.timeline.hiddenMeetingsTitle}
+          className="cadence-surface flex flex-col gap-2 rounded-xl p-3"
+        >
+          <h3 className="text-[11px] font-bold tracking-wider uppercase" style={{ color: 'var(--muted)' }}>
+            {t.timeline.hiddenMeetingsTitle} ({hiddenSlots.length})
+          </h3>
+          <ul className="flex flex-col gap-1.5">
+            {hiddenSlots.map((slot) => (
+              <li
+                key={slot.id}
+                className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs"
+                style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)' }}
+              >
+                <div className="min-w-0">
+                  <span className="truncate font-medium">{slot.title}</span>
+                  <span className="ml-2 text-[10px] tabular-nums" style={{ color: 'var(--muted)' }}>
+                    {formatTimeFromIso(slot.start_at, locale)}–{formatTimeFromIso(slot.end_at, locale)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onHideSlot(slot.id, false)}
+                  aria-label={`${t.timeline.unhideLocally} ${slot.title}`}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: 'var(--amber-soft)',
+                    borderColor: 'var(--amber-border)',
+                    color: 'var(--amber-text)',
+                  }}
+                >
+                  <Eye size={12} aria-hidden="true" />
+                  {t.timeline.unhideLocally}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
