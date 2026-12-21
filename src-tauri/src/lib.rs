@@ -12,14 +12,17 @@ use crate::application::ports::SecretStore;
 use crate::application::services::CadenceAppService;
 use crate::infrastructure::adapters::{
     GoogleCalendarAdapter, IcsFeedAdapter, OsKeychainSecretStore, OutlookCalendarAdapter,
-    SystemClock,
+    PublicHolidayAdapter, SystemClock,
 };
 use crate::infrastructure::db::Database;
 use crate::presentation::commands::{
-    apply_mini_widget_visibility, authorize_overtime, clamp_widget_bounds, complete_onboarding,
-    connect_ics_account, connect_oauth_account, create_local_event, disconnect_account,
-    get_bootstrap_state, hide_calendar_slot, log_wellness, punch_timecard, resolve_sleep_gap,
-    save_settings, set_manual_dnd, set_mini_widget_visibility, sync_calendars, timer_action,
+    add_custom_holiday, apply_mini_widget_visibility, authorize_overtime, check_local_ai_health,
+    clamp_widget_bounds, complete_onboarding, connect_ics_account, connect_oauth_account,
+    create_local_event, delete_ai_skill, delete_holiday, disconnect_account, export_backup,
+    export_report, get_bootstrap_state, get_daily_report, get_local_ai_config, get_monthly_report,
+    hide_calendar_slot, import_backup, list_ai_skills, list_holidays, log_wellness, punch_timecard,
+    rebalance_day, resolve_sleep_gap, save_ai_skill, save_local_ai_config, save_settings,
+    set_manual_dnd, set_mini_widget_visibility, sync_calendars, sync_holidays, timer_action,
     SharedService,
 };
 use crate::presentation::events::{
@@ -49,18 +52,20 @@ pub fn run() {
             let outlook_provider = Arc::new(OutlookCalendarAdapter::new(secret_store.clone()));
 
             let startup_ms = startup_start.elapsed().as_millis() as u64;
-            let service: SharedService = Arc::new(
-                CadenceAppService::new(
-                    db,
-                    clock,
-                    secret_store,
-                    ics_provider,
-                    google_provider,
-                    outlook_provider,
-                    startup_ms,
-                )
-                .map_err(|e| std::io::Error::other(e.sanitized_message()))?,
-            );
+            let holiday_provider = Arc::new(PublicHolidayAdapter::new());
+            let app_service = CadenceAppService::new(
+                db,
+                clock,
+                secret_store,
+                ics_provider,
+                google_provider,
+                outlook_provider,
+                startup_ms,
+            )
+            .map_err(|e| std::io::Error::other(e.sanitized_message()))?
+            .with_holiday_provider(holiday_provider);
+            app_service.seed_skills_to_home_dir();
+            let service: SharedService = Arc::new(app_service);
 
             app.manage(service.clone());
 
@@ -136,6 +141,22 @@ pub fn run() {
             resolve_sleep_gap,
             set_mini_widget_visibility,
             clamp_widget_bounds,
+            get_daily_report,
+            get_monthly_report,
+            export_report,
+            export_backup,
+            import_backup,
+            list_holidays,
+            sync_holidays,
+            add_custom_holiday,
+            delete_holiday,
+            get_local_ai_config,
+            save_local_ai_config,
+            check_local_ai_health,
+            list_ai_skills,
+            save_ai_skill,
+            delete_ai_skill,
+            rebalance_day,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Cadence");

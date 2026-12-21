@@ -5,13 +5,18 @@ use tauri::{AppHandle, Manager, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::application::dto::{
-    AccountDto, BootstrapState, ConnectIcsInput, ConnectOAuthInput, DndStateDto, LocalEventDraft,
-    MonitorRectDto, ScheduleBlockDto, SyncStatusEvent, TimerSnapshotDto, TimerTickEvent,
-    WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
+    AccountDto, BackupImportResult, BootstrapState, ConnectIcsInput, ConnectOAuthInput,
+    CustomHolidayInput, DndStateDto, LocalEventDraft, MonitorRectDto, RebalanceResult,
+    ScheduleBlockDto, SyncStatusEvent, TimerSnapshotDto, TimerTickEvent, WellnessDailyLogDto,
+    WidgetBoundsDto, WorkdaySessionDto,
 };
 use crate::application::error::AppError;
 use crate::application::services::CadenceAppService;
-use crate::domain::{SleepGapResolution, TimecardPunch, TimerAction, WorkdaySettings};
+use crate::domain::{
+    AiAgentSkill, BackupScope, DailyReport, Holiday, HolidayScope, ImportMode, LocalAiConfig,
+    LocalAiHealth, MonthlyReport, ReportExportPayload, SleepGapResolution, TimecardPunch,
+    TimerAction, WorkdaySettings,
+};
 use crate::infrastructure::adapters::google_calendar::{
     GOOGLE_AUTH_ENDPOINT, GOOGLE_CALENDAR_READONLY_SCOPE, GOOGLE_TOKEN_ENDPOINT,
 };
@@ -410,4 +415,176 @@ pub fn clamp_widget_bounds(
     monitors: Vec<MonitorRectDto>,
 ) -> Result<WidgetBoundsDto, CommandError> {
     Ok(service.clamp_widget_bounds(saved_x, saved_y, width, height, &monitors))
+}
+
+#[tauri::command]
+pub fn get_daily_report(
+    service: State<'_, SharedService>,
+    workday_date: String,
+) -> Result<DailyReport, CommandError> {
+    service
+        .get_daily_report(&workday_date)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn get_monthly_report(
+    service: State<'_, SharedService>,
+    year_month: String,
+) -> Result<MonthlyReport, CommandError> {
+    service
+        .get_monthly_report(&year_month)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn export_report(
+    service: State<'_, SharedService>,
+    scope: String,
+    target: String,
+    format: String,
+) -> Result<ReportExportPayload, CommandError> {
+    service
+        .export_report(&scope, &target, &format)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn export_backup(
+    service: State<'_, SharedService>,
+    scope: BackupScope,
+) -> Result<ReportExportPayload, CommandError> {
+    service.export_backup(scope).map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn import_backup(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    bundle_json: String,
+    mode: ImportMode,
+) -> Result<BackupImportResult, CommandError> {
+    let result = service
+        .import_backup(&bundle_json, mode)
+        .map_err(CommandError::from)?;
+    emit_schedule_updated(&app, &result.state.workday_date);
+    update_tray_state(&app, &result.state.timer, &result.state.dnd);
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn list_holidays(
+    service: State<'_, SharedService>,
+    year: i32,
+    country_code: Option<String>,
+) -> Result<Vec<Holiday>, CommandError> {
+    service
+        .list_holidays(year, country_code)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn sync_holidays(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    year: i32,
+) -> Result<Vec<Holiday>, CommandError> {
+    let holidays = service
+        .sync_holidays(year)
+        .await
+        .map_err(CommandError::from)?;
+    let today = service.clock().today_date();
+    emit_schedule_updated(&app, &today);
+    Ok(holidays)
+}
+
+#[tauri::command]
+pub fn add_custom_holiday(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    input: CustomHolidayInput,
+) -> Result<Holiday, CommandError> {
+    let holiday = service
+        .add_custom_holiday(input)
+        .map_err(CommandError::from)?;
+    let today = service.clock().today_date();
+    emit_schedule_updated(&app, &today);
+    Ok(holiday)
+}
+
+#[tauri::command]
+pub fn delete_holiday(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    date: String,
+    country_code: String,
+    scope: HolidayScope,
+) -> Result<(), CommandError> {
+    service
+        .delete_holiday(&date, &country_code, scope)
+        .map_err(CommandError::from)?;
+    let today = service.clock().today_date();
+    emit_schedule_updated(&app, &today);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_local_ai_config(
+    service: State<'_, SharedService>,
+) -> Result<LocalAiConfig, CommandError> {
+    service.get_local_ai_config().map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn save_local_ai_config(
+    service: State<'_, SharedService>,
+    config: LocalAiConfig,
+) -> Result<LocalAiConfig, CommandError> {
+    service
+        .save_local_ai_config(config)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn check_local_ai_health(
+    service: State<'_, SharedService>,
+) -> Result<LocalAiHealth, CommandError> {
+    service
+        .check_local_ai_health()
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn list_ai_skills(
+    service: State<'_, SharedService>,
+) -> Result<Vec<AiAgentSkill>, CommandError> {
+    service.list_ai_skills().map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn save_ai_skill(
+    service: State<'_, SharedService>,
+    skill: AiAgentSkill,
+) -> Result<AiAgentSkill, CommandError> {
+    service.save_ai_skill(skill).map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn delete_ai_skill(service: State<'_, SharedService>, id: String) -> Result<(), CommandError> {
+    service.delete_ai_skill(&id).map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn rebalance_day(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    workday_date: String,
+) -> Result<RebalanceResult, CommandError> {
+    let result = service
+        .rebalance_day(&workday_date)
+        .await
+        .map_err(CommandError::from)?;
+    emit_schedule_updated(&app, &workday_date);
+    Ok(result)
 }

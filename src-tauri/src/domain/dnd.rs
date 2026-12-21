@@ -34,12 +34,22 @@ pub fn compute_dnd_state(
     in_busy_meeting: bool,
     auto_dnd_meetings: bool,
 ) -> DndState {
+    compute_dnd_state_with_holiday(manual_enabled, in_busy_meeting, auto_dnd_meetings, false)
+}
+
+/// Computes DND state including holiday suppression for Tier 2/3 workday and break alerts.
+pub fn compute_dnd_state_with_holiday(
+    manual_enabled: bool,
+    in_busy_meeting: bool,
+    auto_dnd_meetings: bool,
+    is_holiday_today: bool,
+) -> DndState {
     let active = manual_enabled || (auto_dnd_meetings && in_busy_meeting);
     DndState {
         manual_enabled,
         in_busy_meeting,
         active,
-        suppress_tier2_tier3: active,
+        suppress_tier2_tier3: active || is_holiday_today,
         hide_mini_widget: active,
     }
 }

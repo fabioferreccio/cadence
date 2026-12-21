@@ -183,6 +183,32 @@ pub fn format_hh_mm(total_min: i64) -> String {
     format!("{:02}:{:02}", clamped / 60, clamped % 60)
 }
 
+/// Validates `workdays_csv` as a non-empty comma-separated list of unique ISO weekday digits `1..=7`.
+pub fn validate_workdays_csv(csv: &str) -> Result<Vec<u8>, DomainError> {
+    let trimmed = csv.trim();
+    if trimmed.is_empty() {
+        return Err(DomainError::InvalidWorkdaysCsv(csv.to_string()));
+    }
+    let mut seen = [false; 8];
+    let mut days = Vec::new();
+    for raw_tok in trimmed.split(',') {
+        let tok = raw_tok.trim();
+        if tok.len() != 1 || !tok.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(DomainError::InvalidWorkdaysCsv(csv.to_string()));
+        }
+        let d = tok.as_bytes()[0] - b'0';
+        if !(1..=7).contains(&d) || seen[d as usize] {
+            return Err(DomainError::InvalidWorkdaysCsv(csv.to_string()));
+        }
+        seen[d as usize] = true;
+        days.push(d);
+    }
+    if days.is_empty() {
+        return Err(DomainError::InvalidWorkdaysCsv(csv.to_string()));
+    }
+    Ok(days)
+}
+
 impl WorkdaySettings {
     pub fn validate(&self) -> Result<(), DomainError> {
         let start = parse_hh_mm("start_time", &self.start_time)?;
@@ -201,6 +227,8 @@ impl WorkdaySettings {
         if cc.len() != 2 || !cc.bytes().all(|b| b.is_ascii_alphabetic()) {
             return Err(DomainError::InvalidCountryCode(self.country_code.clone()));
         }
+
+        validate_workdays_csv(&self.workdays_csv)?;
 
         if self.max_overtime_min < 0 {
             return Err(DomainError::InvalidDuration {

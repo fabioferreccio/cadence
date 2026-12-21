@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::application::error::AppError;
-use crate::domain::{CalendarSlotStatus, RsvpStatus};
+use crate::domain::{CalendarSlotStatus, Holiday, RsvpStatus};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -157,4 +157,13 @@ pub trait LocalAIProvider: Send + Sync {
     ) -> BoxFuture<'a, Result<serde_json::Value, AppError>> {
         Box::pin(async { Err(AppError::UnsupportedInMilestone("v0.2.0")) })
     }
+}
+
+/// Public holiday sync port (BrasilAPI for BR, Nager.Date otherwise).
+pub trait HolidayProvider: Send + Sync {
+    fn fetch_holidays<'a>(
+        &'a self,
+        year: i32,
+        country_code: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<Holiday>, AppError>>;
 }

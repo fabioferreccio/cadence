@@ -3,13 +3,16 @@ use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
 use crate::domain::{
-    BlockSource, BlockStatus, BlockType, CalendarSlot, CalendarSlotStatus, DndState, Locale,
+    AiAgentSkill, BackupOvertimeItem, BackupSessionItem, BackupWellnessItem, BlockSource,
+    BlockStatus, BlockType, CalendarSlot, CalendarSlotStatus, DndState, Holiday, HolidayScope,
+    HolidaySource, ImportMode, LocalAiConfig, LocalAiHealth, LocalAiProviderKind, Locale,
     MonitorRect, OvertimeLog, RsvpStatus, ScheduleBlock, ThemeMode, TimerRunState, TimerSnapshot,
-    WidgetBounds, WorkdaySession, WorkdaySettings, WorkdayStatus,
+    WellnessSnapshot, WidgetBounds, WorkdaySession, WorkdaySettings, WorkdayStatus,
 };
 use crate::infrastructure::db::{
-    AccountRecord, CalendarSlotRecord, OvertimeLogRecord, ScheduleBlockRecord, SettingsRecord,
-    WellnessDailyLogRecord, WorkdaySessionRecord,
+    AccountRecord, AiSkillRecord, CalendarSlotRecord, HolidayRecord, LocalAiSettingsRecord,
+    OvertimeLogRecord, ScheduleBlockRecord, SettingsRecord, WellnessDailyLogRecord,
+    WorkdaySessionRecord,
 };
 
 pub fn fmt_utc_iso(dt: DateTime<Utc>) -> String {
@@ -326,6 +329,186 @@ pub struct BootstrapState {
     pub dnd: DndStateDto,
     pub pending_sleep_gap: Option<SleepGapDetectedEvent>,
     pub metrics: RuntimeMetricsDto,
+    pub is_holiday_today: bool,
+    pub today_holiday_name: Option<String>,
+    pub local_ai_config: LocalAiConfig,
+    pub local_ai_health: LocalAiHealth,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CustomHolidayInput {
+    pub date: String,
+    pub country_code: String,
+    pub scope: HolidayScope,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RebalanceResult {
+    pub source: String, // "local_ai" | "deterministic_fallback"
+    pub rationale: String,
+    pub blocks: Vec<ScheduleBlockDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BackupImportResult {
+    pub mode: ImportMode,
+    pub restored_sections: Vec<String>,
+    pub warnings: Vec<String>,
+    pub state: BootstrapState,
+}
+
+pub fn holiday_from_record(r: HolidayRecord) -> Holiday {
+    Holiday {
+        date: r.date,
+        country_code: r.country_code,
+        scope: HolidayScope::from_str(&r.scope).unwrap_or(HolidayScope::National),
+        name: r.name,
+        source: HolidaySource::from_str(&r.source).unwrap_or(HolidaySource::Manual),
+    }
+}
+
+pub fn holiday_to_record(h: &Holiday) -> HolidayRecord {
+    HolidayRecord {
+        date: h.date.clone(),
+        country_code: h.country_code.to_ascii_uppercase(),
+        scope: h.scope.as_str().to_string(),
+        name: h.name.clone(),
+        source: h.source.as_str().to_string(),
+    }
+}
+
+pub fn skill_from_record(r: AiSkillRecord) -> AiAgentSkill {
+    AiAgentSkill {
+        id: r.id,
+        name: r.name,
+        file_name: r.file_name,
+        model_override: r.model_override,
+        temperature: r.temperature,
+        system_prompt: r.system_prompt,
+        is_enabled: r.is_enabled,
+        updated_at: r.updated_at,
+    }
+}
+
+pub fn skill_to_record(s: &AiAgentSkill) -> AiSkillRecord {
+    AiSkillRecord {
+        id: s.id.clone(),
+        name: s.name.clone(),
+        file_name: s.file_name.clone(),
+        model_override: s.model_override.clone(),
+        temperature: s.temperature,
+        system_prompt: s.system_prompt.clone(),
+        is_enabled: s.is_enabled,
+        updated_at: s.updated_at.clone(),
+    }
+}
+
+pub fn local_ai_config_from_record(r: LocalAiSettingsRecord) -> LocalAiConfig {
+    LocalAiConfig {
+        enabled: r.enabled,
+        provider: LocalAiProviderKind::from_str(&r.provider).unwrap_or(LocalAiProviderKind::Ollama),
+        base_url: r.base_url,
+        model: r.model,
+        updated_at: r.updated_at,
+    }
+}
+
+pub fn local_ai_config_to_record(c: &LocalAiConfig) -> LocalAiSettingsRecord {
+    LocalAiSettingsRecord {
+        enabled: c.enabled,
+        provider: c.provider.as_str().to_string(),
+        base_url: c.base_url.trim_end_matches('/').to_string(),
+        model: c.model.trim().to_string(),
+        updated_at: c.updated_at.clone(),
+    }
+}
+
+pub fn wellness_snapshot_from_record(r: &WellnessDailyLogRecord) -> WellnessSnapshot {
+    WellnessSnapshot {
+        workday_date: r.workday_date.clone(),
+        water_cups: r.water_cups,
+        water_goal: r.water_goal,
+        stretch_count: r.stretch_count,
+        stretch_goal: r.stretch_goal,
+        pomodoros_done: r.pomodoros_done,
+    }
+}
+
+pub fn backup_session_from_record(r: WorkdaySessionRecord) -> BackupSessionItem {
+    BackupSessionItem {
+        workday_date: r.workday_date,
+        status: r.status,
+        clock_in_at: r.clock_in_at,
+        lunch_out_at: r.lunch_out_at,
+        lunch_in_at: r.lunch_in_at,
+        clock_out_at: r.clock_out_at,
+        target_work_min: r.target_work_min,
+        actual_work_min: r.actual_work_min,
+        lunch_delta_min: r.lunch_delta_min,
+        sleep_gap_min: r.sleep_gap_min,
+        balance_min: r.balance_min,
+    }
+}
+
+pub fn backup_session_to_record(s: &BackupSessionItem) -> WorkdaySessionRecord {
+    WorkdaySessionRecord {
+        workday_date: s.workday_date.clone(),
+        status: s.status.clone(),
+        clock_in_at: s.clock_in_at.clone(),
+        lunch_out_at: s.lunch_out_at.clone(),
+        lunch_in_at: s.lunch_in_at.clone(),
+        clock_out_at: s.clock_out_at.clone(),
+        target_work_min: s.target_work_min,
+        actual_work_min: s.actual_work_min,
+        lunch_delta_min: s.lunch_delta_min,
+        sleep_gap_min: s.sleep_gap_min,
+        balance_min: s.balance_min,
+    }
+}
+
+pub fn backup_wellness_from_record(r: WellnessDailyLogRecord) -> BackupWellnessItem {
+    BackupWellnessItem {
+        workday_date: r.workday_date,
+        water_cups: r.water_cups,
+        water_goal: r.water_goal,
+        stretch_count: r.stretch_count,
+        stretch_goal: r.stretch_goal,
+        pomodoros_done: r.pomodoros_done,
+    }
+}
+
+pub fn backup_wellness_to_record(w: &BackupWellnessItem) -> WellnessDailyLogRecord {
+    WellnessDailyLogRecord {
+        workday_date: w.workday_date.clone(),
+        water_cups: w.water_cups,
+        water_goal: w.water_goal,
+        stretch_count: w.stretch_count,
+        stretch_goal: w.stretch_goal,
+        pomodoros_done: w.pomodoros_done,
+    }
+}
+
+pub fn backup_overtime_from_record(r: OvertimeLogRecord) -> BackupOvertimeItem {
+    BackupOvertimeItem {
+        id: r.id,
+        workday_date: r.workday_date,
+        started_at: r.started_at,
+        ended_at: r.ended_at,
+        minutes_logged: r.minutes_logged,
+        reason: r.reason,
+    }
+}
+
+pub fn backup_overtime_to_record(o: &BackupOvertimeItem) -> OvertimeLogRecord {
+    OvertimeLogRecord {
+        id: o.id.clone(),
+        workday_date: o.workday_date.clone(),
+        started_at: o.started_at.clone(),
+        ended_at: o.ended_at.clone(),
+        minutes_logged: o.minutes_logged,
+        reason: o.reason.clone(),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

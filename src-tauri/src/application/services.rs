@@ -1,29 +1,46 @@
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use chrono::{Duration, NaiveDate, NaiveTime, TimeZone, Utc};
 use uuid::Uuid;
 
 use crate::application::dto::{
-    block_from_record, block_to_record, fmt_utc_iso, release_channel_from_version,
+    backup_overtime_from_record, backup_overtime_to_record, backup_session_from_record,
+    backup_session_to_record, backup_wellness_from_record, backup_wellness_to_record,
+    block_from_record, block_to_record, fmt_utc_iso, holiday_from_record, holiday_to_record,
+    local_ai_config_from_record, local_ai_config_to_record, release_channel_from_version,
     session_from_record, session_to_record, settings_from_record, settings_to_record,
-    slot_from_record, AccountAuthStatus, AccountDto, AccountProvider, BootstrapState,
-    CalendarSlotDto, ConnectIcsInput, ConnectOAuthInput, DndStateDto, LocalEventDraft,
-    MonitorRectDto, OvertimeLogDto, RuntimeMetricsDto, ScheduleBlockDto, SleepGapDetectedEvent,
-    SyncStatusEvent, TimecardUpdatedEvent, TimerSnapshotDto, TimerTickEvent, WellnessDailyLogDto,
-    WidgetBoundsDto, WorkdaySessionDto,
+    skill_from_record, skill_to_record, slot_from_record, wellness_snapshot_from_record,
+    AccountAuthStatus, AccountDto, AccountProvider, BackupImportResult, BootstrapState,
+    CalendarSlotDto, ConnectIcsInput, ConnectOAuthInput, CustomHolidayInput, DndStateDto,
+    LocalEventDraft, MonitorRectDto, OvertimeLogDto, RebalanceResult, RuntimeMetricsDto,
+    ScheduleBlockDto, SleepGapDetectedEvent, SyncStatusEvent, TimecardUpdatedEvent,
+    TimerSnapshotDto, TimerTickEvent, WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
 };
 use crate::application::error::AppError;
-use crate::application::ports::{CalendarProvider, ClockPort, SecretStore};
+use crate::application::ports::{
+    CalendarProvider, ClockPort, HolidayProvider, LocalAIProvider, SecretStore,
+};
 use crate::domain::{
-    build_deterministic_schedule, clamp_widget_position, compute_dnd_state, is_in_busy_meeting,
-    parse_hh_mm, BlockSource, BlockStatus, BlockType, CalendarSlot, ScheduleBlock,
-    SleepGapResolution, TickOutcome, TimecardPunch, TimerAction, TimerEngine, WorkdaySession,
-    WorkdaySettings,
+    build_daily_report, build_default_skills, build_deterministic_schedule, build_monthly_report,
+    clamp_widget_position, compute_dnd_state_with_holiday, export_daily_csv, export_daily_markdown,
+    export_monthly_csv, export_monthly_markdown, format_hh_mm, is_in_busy_meeting,
+    parse_and_validate_backup, parse_hh_mm, plan_backup_import, validate_country_code,
+    validate_iso_date, validate_year_month, AiAgentSkill, BackupBundle, BackupScope, BlockSource,
+    BlockStatus, BlockType, CalendarSlot, CalendarSlotStatus, DailyReport, ExistingBackupState,
+    Holiday, HolidayScope, HolidaySource, ImportMode, LocalAiConfig, LocalAiHealth, MonthlyReport,
+    RebalanceDisplacedBlock, RebalanceFreeSlot, RebalanceMeeting, RebalanceRequest,
+    ReportExportPayload, ScheduleBlock, SleepGapResolution, TickOutcome, TimecardPunch,
+    TimerAction, TimerEngine, WorkdaySession, WorkdaySettings, BACKUP_APP_ID,
+    BACKUP_SCHEMA_VERSION,
+};
+use crate::infrastructure::adapters::{
+    build_provider_from_config, seed_skill_files_best_effort, LocalAiDecisionOutcome, LocalAiRouter,
 };
 use crate::infrastructure::db::{
-    AccountRecord, AccountRepo, CalendarSlotRecord, CalendarSlotRepo, Database, OvertimeLogRecord,
-    ScheduleBlockRecord, ScheduleBlockRepo, SettingsRepo, TimecardRepo, UiPrefRepo,
-    WellnessDailyLogRecord,
+    AccountRecord, AccountRepo, AiSkillRepo, CalendarSlotRecord, CalendarSlotRepo, Database,
+    HolidayRepo, LocalAiSettingsRepo, OvertimeLogRecord, ScheduleBlockRecord, ScheduleBlockRepo,
+    SettingsRepo, TimecardRepo, UiPrefRepo, WellnessDailyLogRecord,
 };
 
 const PREF_ONBOARDING_COMPLETED: &str = "onboarding_completed";
@@ -33,6 +50,7 @@ struct RuntimeState {
     timer: TimerEngine,
     manual_dnd: bool,
     pending_sleep_gap: Option<SleepGapDetectedEvent>,
+    local_ai_health: LocalAiHealth,
 }
 
 #[derive(Debug, Clone)]
@@ -51,6 +69,21 @@ pub struct SyncOutcome {
     pub workday_date: String,
 }
 
+struct UnconfiguredHolidayProvider;
+impl HolidayProvider for UnconfiguredHolidayProvider {
+    fn fetch_holidays<'a>(
+        &'a self,
+        _year: i32,
+        _country_code: &'a str,
+    ) -> crate::application::ports::BoxFuture<'a, Result<Vec<Holiday>, AppError>> {
+        Box::pin(async {
+            Err(AppError::Provider(
+                "holiday provider not configured".to_string(),
+            ))
+        })
+    }
+}
+
 pub struct CadenceAppService {
     settings_repo: SettingsRepo,
     timecard_repo: TimecardRepo,
@@ -58,11 +91,17 @@ pub struct CadenceAppService {
     slot_repo: CalendarSlotRepo,
     block_repo: ScheduleBlockRepo,
     pref_repo: UiPrefRepo,
+    holiday_repo: HolidayRepo,
+    skill_repo: AiSkillRepo,
+    local_ai_repo: LocalAiSettingsRepo,
     clock: Arc<dyn ClockPort>,
     secret_store: Arc<dyn SecretStore>,
     ics_provider: Arc<dyn CalendarProvider>,
     google_provider: Arc<dyn CalendarProvider>,
     outlook_provider: Arc<dyn CalendarProvider>,
+    holiday_provider: Arc<dyn HolidayProvider>,
+    local_ai_override: Option<Arc<dyn LocalAIProvider>>,
+    local_ai_timeout: std::time::Duration,
     startup_ms: u64,
     runtime: Mutex<RuntimeState>,
 }
@@ -78,10 +117,21 @@ impl CadenceAppService {
         startup_ms: u64,
     ) -> Result<Self, AppError> {
         let pref_repo = UiPrefRepo::new(db.clone());
+        let holiday_repo = HolidayRepo::new(db.clone());
+        let skill_repo = AiSkillRepo::new(db.clone());
+        let local_ai_repo = LocalAiSettingsRepo::new(db.clone());
+
         let manual_dnd = pref_repo
             .get(PREF_MANUAL_DND)?
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
+
+        let initial_ai_cfg = local_ai_config_from_record(local_ai_repo.get()?);
+        let initial_ai_health = if initial_ai_cfg.enabled {
+            LocalAiHealth::deterministic("Not tested yet — Deterministic Mode active", None)
+        } else {
+            LocalAiHealth::deterministic("Deterministic Mode (Local AI disabled)", None)
+        };
 
         let mut timer = TimerEngine::new();
         timer.seed_clock(clock.monotonic_secs(), clock.now_utc());
@@ -93,18 +143,28 @@ impl CadenceAppService {
             slot_repo: CalendarSlotRepo::new(db.clone()),
             block_repo: ScheduleBlockRepo::new(db),
             pref_repo,
+            holiday_repo,
+            skill_repo,
+            local_ai_repo,
             clock,
             secret_store,
             ics_provider,
             google_provider,
             outlook_provider,
+            holiday_provider: Arc::new(UnconfiguredHolidayProvider),
+            local_ai_override: None,
+            local_ai_timeout: crate::infrastructure::adapters::DEFAULT_LOCAL_AI_TIMEOUT,
             startup_ms,
             runtime: Mutex::new(RuntimeState {
                 timer,
                 manual_dnd,
                 pending_sleep_gap: None,
+                local_ai_health: initial_ai_health,
             }),
         };
+
+        // Seed built-in /skill-creator-compliant skills into SQLite when empty.
+        service.seed_builtin_skills_if_empty()?;
 
         // Ensure today's baseline schedule and session exist, then load initial block into timer.
         let today = service.clock.today_date();
@@ -115,6 +175,40 @@ impl CadenceAppService {
         service.load_initial_timer_block(&blocks)?;
 
         Ok(service)
+    }
+
+    pub fn with_holiday_provider(mut self, provider: Arc<dyn HolidayProvider>) -> Self {
+        self.holiday_provider = provider;
+        self
+    }
+
+    pub fn with_local_ai_provider(
+        mut self,
+        provider: Arc<dyn LocalAIProvider>,
+        timeout: std::time::Duration,
+    ) -> Self {
+        self.local_ai_override = Some(provider);
+        self.local_ai_timeout = timeout;
+        self
+    }
+
+    fn seed_builtin_skills_if_empty(&self) -> Result<(), AppError> {
+        let existing = self.skill_repo.list()?;
+        if existing.is_empty() {
+            let now = fmt_utc_iso(self.clock.now_utc());
+            for skill in build_default_skills(&now) {
+                self.skill_repo.upsert(&skill_to_record(&skill))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Best-effort write of built-in skill Markdown files to `~/.cadence/skills/*.md`.
+    /// Call only at real app startup, never from `:memory:` unit tests.
+    pub fn seed_skills_to_home_dir(&self) {
+        if let Ok(skills) = self.list_ai_skills() {
+            seed_skill_files_best_effort(&skills);
+        }
     }
 
     pub fn startup_ms(&self) -> u64 {
@@ -259,6 +353,18 @@ impl CadenceAppService {
         Ok(())
     }
 
+    fn find_holiday_for_date(
+        &self,
+        date: &str,
+        country_code: &str,
+    ) -> Result<Option<Holiday>, AppError> {
+        let cc = country_code.trim().to_ascii_uppercase();
+        Ok(self
+            .holiday_repo
+            .find_for_date(date, &cc)?
+            .map(holiday_from_record))
+    }
+
     fn compute_dnd_now(
         &self,
         settings: &WorkdaySettings,
@@ -267,10 +373,14 @@ impl CadenceAppService {
         let today = self.clock.today_date();
         let slots = self.list_slots_for_date(&today, false)?;
         let in_busy = is_in_busy_meeting(&slots, self.clock.now_utc());
-        Ok(compute_dnd_state(
+        let is_holiday_today = self
+            .find_holiday_for_date(&today, &settings.country_code)?
+            .is_some();
+        Ok(compute_dnd_state_with_holiday(
             manual_enabled,
             in_busy,
             settings.auto_dnd_meetings,
+            is_holiday_today,
         ))
     }
 
@@ -316,7 +426,7 @@ impl CadenceAppService {
         let blocks: Vec<ScheduleBlockDto> =
             blocks_domain.iter().map(ScheduleBlockDto::from).collect();
 
-        let (timer, manual_dnd, pending_sleep_gap) = {
+        let (timer, manual_dnd, pending_sleep_gap, local_ai_health) = {
             let rt = self
                 .runtime
                 .lock()
@@ -325,8 +435,14 @@ impl CadenceAppService {
                 rt.timer.snapshot(),
                 rt.manual_dnd,
                 rt.pending_sleep_gap.clone(),
+                rt.local_ai_health.clone(),
             )
         };
+
+        let today_holiday = self.find_holiday_for_date(&workday_date, &settings.country_code)?;
+        let is_holiday_today = today_holiday.is_some();
+        let today_holiday_name = today_holiday.map(|h| h.name);
+        let local_ai_config = local_ai_config_from_record(self.local_ai_repo.get()?);
 
         let dnd = self.compute_dnd_now(&settings, manual_dnd)?;
         let version = env!("CARGO_PKG_VERSION");
@@ -350,6 +466,10 @@ impl CadenceAppService {
                 app_version: version.to_string(),
                 release_channel: release_channel_from_version(version).to_string(),
             },
+            is_holiday_today,
+            today_holiday_name,
+            local_ai_config,
+            local_ai_health,
         })
     }
 
@@ -980,6 +1100,665 @@ impl CadenceAppService {
 
     pub fn clock(&self) -> &Arc<dyn ClockPort> {
         &self.clock
+    }
+
+    // --- v0.2.0 Reports ---
+
+    pub fn get_daily_report(&self, workday_date: &str) -> Result<DailyReport, AppError> {
+        validate_iso_date(workday_date)?;
+        let settings = self.load_settings()?;
+        let overtime_sum: i64 = self
+            .timecard_repo
+            .list_overtime_logs(workday_date)?
+            .iter()
+            .map(|l| l.minutes_logged)
+            .sum();
+        let session = self
+            .timecard_repo
+            .get_session(workday_date)?
+            .map(|rec| session_from_record(rec, &settings, overtime_sum));
+        let wellness = self
+            .timecard_repo
+            .get_wellness(workday_date)?
+            .map(|rec| wellness_snapshot_from_record(&rec));
+        let blocks = self.list_blocks_for_date(workday_date)?;
+        let cc = settings.country_code.trim().to_ascii_uppercase();
+        let holidays: Vec<Holiday> = self
+            .holiday_repo
+            .find_for_date(workday_date, &cc)?
+            .into_iter()
+            .map(holiday_from_record)
+            .collect();
+
+        Ok(build_daily_report(
+            workday_date,
+            &settings,
+            session.as_ref(),
+            wellness.as_ref(),
+            &blocks,
+            &holidays,
+        )?)
+    }
+
+    pub fn get_monthly_report(&self, year_month: &str) -> Result<MonthlyReport, AppError> {
+        validate_year_month(year_month)?;
+        let settings = self.load_settings()?;
+        let cc = settings.country_code.trim().to_ascii_uppercase();
+
+        let overtime_logs = self.timecard_repo.list_overtime_for_month(year_month)?;
+        let mut overtime_by_date: BTreeMap<String, i64> = BTreeMap::new();
+        for log in overtime_logs {
+            *overtime_by_date.entry(log.workday_date).or_insert(0) += log.minutes_logged;
+        }
+
+        let sessions: Vec<WorkdaySession> = self
+            .timecard_repo
+            .list_sessions_for_month(year_month)?
+            .into_iter()
+            .map(|rec| {
+                let ot = overtime_by_date
+                    .get(&rec.workday_date)
+                    .copied()
+                    .unwrap_or(0);
+                session_from_record(rec, &settings, ot)
+            })
+            .collect();
+
+        let wellness: Vec<_> = self
+            .timecard_repo
+            .list_wellness_for_month(year_month)?
+            .iter()
+            .map(wellness_snapshot_from_record)
+            .collect();
+
+        let holidays: Vec<Holiday> = self
+            .holiday_repo
+            .list_for_month(year_month, &cc)?
+            .into_iter()
+            .map(holiday_from_record)
+            .collect();
+
+        Ok(build_monthly_report(
+            year_month, &sessions, &wellness, &holidays,
+        )?)
+    }
+
+    pub fn export_report(
+        &self,
+        scope: &str,
+        target: &str,
+        format: &str,
+    ) -> Result<ReportExportPayload, AppError> {
+        match (scope, format) {
+            ("daily", "csv") => Ok(export_daily_csv(&self.get_daily_report(target)?)),
+            ("daily", "markdown") => Ok(export_daily_markdown(&self.get_daily_report(target)?)),
+            ("monthly", "csv") => Ok(export_monthly_csv(&self.get_monthly_report(target)?)),
+            ("monthly", "markdown") => {
+                Ok(export_monthly_markdown(&self.get_monthly_report(target)?))
+            }
+            _ => Err(AppError::Validation(format!(
+                "unsupported report export combination: scope='{scope}', format='{format}'"
+            ))),
+        }
+    }
+
+    // --- v0.2.0 Portable Sanitized Backup (NEVER exports OS Keychain tokens) ---
+
+    pub fn export_backup(&self, scope: BackupScope) -> Result<ReportExportPayload, AppError> {
+        let version = env!("CARGO_PKG_VERSION");
+        let channel = release_channel_from_version(version);
+        let today = self.clock.today_date();
+        let exported_at = fmt_utc_iso(self.clock.now_utc());
+
+        let include_settings = matches!(scope, BackupScope::Full | BackupScope::Settings);
+        let include_timecard = matches!(scope, BackupScope::Full | BackupScope::Timecard);
+
+        let bundle = BackupBundle {
+            schema_version: BACKUP_SCHEMA_VERSION.to_string(),
+            app: BACKUP_APP_ID.to_string(),
+            app_version: version.to_string(),
+            release_channel: channel.to_string(),
+            scope,
+            exported_at,
+            workday_settings: if include_settings {
+                Some(self.load_settings()?)
+            } else {
+                None
+            },
+            holidays: if include_settings {
+                Some(
+                    self.holiday_repo
+                        .list_all()?
+                        .into_iter()
+                        .map(holiday_from_record)
+                        .collect(),
+                )
+            } else {
+                None
+            },
+            ai_agent_skills: if include_settings {
+                Some(
+                    self.skill_repo
+                        .list()?
+                        .into_iter()
+                        .map(skill_from_record)
+                        .collect(),
+                )
+            } else {
+                None
+            },
+            workday_sessions: if include_timecard {
+                Some(
+                    self.timecard_repo
+                        .list_all_sessions()?
+                        .into_iter()
+                        .map(backup_session_from_record)
+                        .collect(),
+                )
+            } else {
+                None
+            },
+            wellness_daily_logs: if include_timecard {
+                Some(
+                    self.timecard_repo
+                        .list_all_wellness()?
+                        .into_iter()
+                        .map(backup_wellness_from_record)
+                        .collect(),
+                )
+            } else {
+                None
+            },
+            overtime_logs: if include_timecard {
+                Some(
+                    self.timecard_repo
+                        .list_all_overtime()?
+                        .into_iter()
+                        .map(backup_overtime_from_record)
+                        .collect(),
+                )
+            } else {
+                None
+            },
+        };
+
+        let content = serde_json::to_string_pretty(&bundle)
+            .map_err(|e| AppError::Provider(format!("backup serialization failed: {e}")))?;
+
+        Ok(ReportExportPayload {
+            filename: format!("cadence-{}-{today}.json", scope.as_str()),
+            mime_type: "application/json".to_string(),
+            content,
+        })
+    }
+
+    pub fn import_backup(
+        &self,
+        bundle_json: &str,
+        mode: ImportMode,
+    ) -> Result<BackupImportResult, AppError> {
+        let current_version = env!("CARGO_PKG_VERSION");
+        let (bundle, warnings) = parse_and_validate_backup(bundle_json, current_version)?;
+
+        let existing = ExistingBackupState {
+            holidays: self
+                .holiday_repo
+                .list_all()?
+                .into_iter()
+                .map(holiday_from_record)
+                .collect(),
+            ai_agent_skills: self
+                .skill_repo
+                .list()?
+                .into_iter()
+                .map(skill_from_record)
+                .collect(),
+            workday_sessions: self
+                .timecard_repo
+                .list_all_sessions()?
+                .into_iter()
+                .map(backup_session_from_record)
+                .collect(),
+            wellness_daily_logs: self
+                .timecard_repo
+                .list_all_wellness()?
+                .into_iter()
+                .map(backup_wellness_from_record)
+                .collect(),
+            overtime_logs: self
+                .timecard_repo
+                .list_all_overtime()?
+                .into_iter()
+                .map(backup_overtime_from_record)
+                .collect(),
+        };
+
+        let planned = plan_backup_import(bundle, mode, &existing, warnings);
+
+        if let Some(ref settings) = planned.workday_settings {
+            self.settings_repo.save(&settings_to_record(settings))?;
+        }
+        if let Some(ref holidays) = planned.holidays {
+            let recs: Vec<_> = holidays.iter().map(holiday_to_record).collect();
+            match mode {
+                ImportMode::Replace => self.holiday_repo.replace_all(&recs)?,
+                ImportMode::Merge => self.holiday_repo.upsert_many(&recs)?,
+            }
+        }
+        if let Some(ref skills) = planned.ai_agent_skills {
+            let recs: Vec<_> = skills.iter().map(skill_to_record).collect();
+            match mode {
+                ImportMode::Replace => self.skill_repo.replace_all(&recs)?,
+                ImportMode::Merge => {
+                    for rec in &recs {
+                        self.skill_repo.upsert(rec)?;
+                    }
+                }
+            }
+        }
+        if planned.workday_sessions.is_some()
+            || planned.wellness_daily_logs.is_some()
+            || planned.overtime_logs.is_some()
+        {
+            match mode {
+                ImportMode::Replace => {
+                    let s_recs: Vec<_> = planned
+                        .workday_sessions
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .iter()
+                        .map(backup_session_to_record)
+                        .collect();
+                    let w_recs: Vec<_> = planned
+                        .wellness_daily_logs
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .iter()
+                        .map(backup_wellness_to_record)
+                        .collect();
+                    let o_recs: Vec<_> = planned
+                        .overtime_logs
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .iter()
+                        .map(backup_overtime_to_record)
+                        .collect();
+                    self.timecard_repo
+                        .replace_timecard_history(&s_recs, &w_recs, &o_recs)?;
+                }
+                ImportMode::Merge => {
+                    if let Some(ref sessions) = planned.workday_sessions {
+                        for s in sessions {
+                            self.timecard_repo
+                                .upsert_session(&backup_session_to_record(s))?;
+                        }
+                    }
+                    if let Some(ref wellness) = planned.wellness_daily_logs {
+                        for w in wellness {
+                            if self.timecard_repo.get_session(&w.workday_date)?.is_some() {
+                                self.timecard_repo
+                                    .upsert_wellness(&backup_wellness_to_record(w))?;
+                            }
+                        }
+                    }
+                    if let Some(ref overtime) = planned.overtime_logs {
+                        let existing_ids: std::collections::BTreeSet<String> = self
+                            .timecard_repo
+                            .list_all_overtime()?
+                            .into_iter()
+                            .map(|o| o.id)
+                            .collect();
+                        for o in overtime {
+                            if !existing_ids.contains(&o.id)
+                                && self.timecard_repo.get_session(&o.workday_date)?.is_some()
+                            {
+                                self.timecard_repo
+                                    .insert_overtime_log(&backup_overtime_to_record(o))?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let today = self.clock.today_date();
+        let settings = self.load_settings()?;
+        let _ = self.rebuild_schedule_for_date(&today, &settings)?;
+        let state = self.get_bootstrap_state()?;
+
+        Ok(BackupImportResult {
+            mode: planned.mode,
+            restored_sections: planned.restored_sections,
+            warnings: planned.warnings,
+            state,
+        })
+    }
+
+    // --- v0.2.0 Holidays ---
+
+    pub fn list_holidays(
+        &self,
+        year: i32,
+        country_code: Option<String>,
+    ) -> Result<Vec<Holiday>, AppError> {
+        let cc = match country_code {
+            Some(ref raw) if !raw.trim().is_empty() => validate_country_code(raw)?,
+            _ => validate_country_code(&self.load_settings()?.country_code)?,
+        };
+        Ok(self
+            .holiday_repo
+            .list_for_year(year, &cc)?
+            .into_iter()
+            .map(holiday_from_record)
+            .collect())
+    }
+
+    pub async fn sync_holidays(&self, year: i32) -> Result<Vec<Holiday>, AppError> {
+        if !(1970..=2100).contains(&year) {
+            return Err(AppError::Validation(format!(
+                "invalid holiday year '{year}' (expected 1970..=2100)"
+            )));
+        }
+        let cc = validate_country_code(&self.load_settings()?.country_code)?;
+        let fetched = self.holiday_provider.fetch_holidays(year, &cc).await?;
+        let recs: Vec<_> = fetched.iter().map(holiday_to_record).collect();
+        self.holiday_repo.upsert_many(&recs)?;
+        self.list_holidays(year, Some(cc))
+    }
+
+    pub fn add_custom_holiday(&self, input: CustomHolidayInput) -> Result<Holiday, AppError> {
+        let holiday = Holiday {
+            date: input.date.trim().to_string(),
+            country_code: validate_country_code(&input.country_code)?,
+            scope: input.scope,
+            name: input.name.trim().to_string(),
+            source: HolidaySource::Manual,
+        };
+        holiday.validate()?;
+        self.holiday_repo.upsert(&holiday_to_record(&holiday))?;
+        Ok(holiday)
+    }
+
+    pub fn delete_holiday(
+        &self,
+        date: &str,
+        country_code: &str,
+        scope: HolidayScope,
+    ) -> Result<(), AppError> {
+        validate_iso_date(date)?;
+        let cc = validate_country_code(country_code)?;
+        self.holiday_repo.delete(date, &cc, scope.as_str())?;
+        Ok(())
+    }
+
+    // --- v0.2.0 Local AI & Skills ---
+
+    pub fn get_local_ai_config(&self) -> Result<LocalAiConfig, AppError> {
+        Ok(local_ai_config_from_record(self.local_ai_repo.get()?))
+    }
+
+    pub fn save_local_ai_config(
+        &self,
+        mut config: LocalAiConfig,
+    ) -> Result<LocalAiConfig, AppError> {
+        config.validate()?;
+        config.base_url = config.base_url.trim().trim_end_matches('/').to_string();
+        config.model = config.model.trim().to_string();
+        config.updated_at = fmt_utc_iso(self.clock.now_utc());
+        self.local_ai_repo
+            .save(&local_ai_config_to_record(&config))?;
+
+        let health = if config.enabled {
+            LocalAiHealth::deterministic("Not tested yet — Deterministic Mode active", None)
+        } else {
+            LocalAiHealth::deterministic("Deterministic Mode (Local AI disabled)", None)
+        };
+        if let Ok(mut rt) = self.runtime.lock() {
+            rt.local_ai_health = health;
+        }
+        Ok(config)
+    }
+
+    fn build_local_ai_router(
+        &self,
+        config: &LocalAiConfig,
+        temperature: f64,
+    ) -> Result<LocalAiRouter, AppError> {
+        let provider = match &self.local_ai_override {
+            Some(override_p) => override_p.clone(),
+            None => build_provider_from_config(config, temperature)?,
+        };
+        let router = LocalAiRouter::new(config, provider)?.with_timeout(self.local_ai_timeout);
+        Ok(router)
+    }
+
+    pub async fn check_local_ai_health(&self) -> Result<LocalAiHealth, AppError> {
+        let config = self.get_local_ai_config()?;
+        let health = match self.build_local_ai_router(&config, 0.2) {
+            Ok(router) => router.check_health().await,
+            Err(_) => LocalAiHealth::deterministic("Rejected non-loopback Local AI endpoint", None),
+        };
+        if let Ok(mut rt) = self.runtime.lock() {
+            rt.local_ai_health = health.clone();
+        }
+        Ok(health)
+    }
+
+    pub fn list_ai_skills(&self) -> Result<Vec<AiAgentSkill>, AppError> {
+        Ok(self
+            .skill_repo
+            .list()?
+            .into_iter()
+            .map(skill_from_record)
+            .collect())
+    }
+
+    pub fn save_ai_skill(&self, mut skill: AiAgentSkill) -> Result<AiAgentSkill, AppError> {
+        skill.validate()?;
+        skill.updated_at = fmt_utc_iso(self.clock.now_utc());
+        self.skill_repo.upsert(&skill_to_record(&skill))?;
+        Ok(skill)
+    }
+
+    pub fn delete_ai_skill(&self, id: &str) -> Result<(), AppError> {
+        self.skill_repo.delete(id)?;
+        Ok(())
+    }
+
+    pub async fn rebalance_day(&self, workday_date: &str) -> Result<RebalanceResult, AppError> {
+        validate_iso_date(workday_date)?;
+        let settings = self.load_settings()?;
+        let config = self.get_local_ai_config()?;
+
+        // Always compute a valid deterministic baseline first.
+        let mut blocks = self.rebuild_schedule_for_date(workday_date, &settings)?;
+
+        if !config.enabled {
+            return Ok(RebalanceResult {
+                source: "deterministic_fallback".to_string(),
+                rationale: "Rebalanced deterministically (Local AI disabled).".to_string(),
+                blocks: blocks.iter().map(ScheduleBlockDto::from).collect(),
+            });
+        }
+
+        let rebalancer_skill = self
+            .skill_repo
+            .get("rebalancer")?
+            .map(skill_from_record)
+            .filter(|s| s.is_enabled);
+        let Some(skill) = rebalancer_skill else {
+            return Ok(RebalanceResult {
+                source: "deterministic_fallback".to_string(),
+                rationale: "Rebalanced deterministically (rebalancer skill disabled).".to_string(),
+                blocks: blocks.iter().map(ScheduleBlockDto::from).collect(),
+            });
+        };
+
+        let date = NaiveDate::parse_from_str(workday_date, "%Y-%m-%d")
+            .map_err(|_| AppError::Validation(format!("invalid date: {workday_date}")))?;
+        let midnight = Utc.from_utc_datetime(&date.and_time(NaiveTime::MIN));
+        let day_start = parse_hh_mm("start_time", &settings.start_time)?;
+        let day_end = parse_hh_mm("end_time", &settings.end_time)?;
+
+        let slots = self.list_slots_for_date(workday_date, false)?;
+        let busy_slots: Vec<&CalendarSlot> = slots
+            .iter()
+            .filter(|s| !s.hidden_locally && s.status == CalendarSlotStatus::Busy)
+            .collect();
+        let busy_intervals: Vec<(i64, i64)> = busy_slots
+            .iter()
+            .map(|s| {
+                (
+                    (s.start_at - midnight).num_minutes(),
+                    (s.end_at - midnight).num_minutes(),
+                )
+            })
+            .filter(|&(s, e)| e > s)
+            .collect();
+
+        let anchor_blocks: Vec<&ScheduleBlock> = blocks
+            .iter()
+            .filter(|b| {
+                b.status == BlockStatus::Planned
+                    && matches!(
+                        b.block_type,
+                        BlockType::Lunch | BlockType::Coffee | BlockType::Snack
+                    )
+            })
+            .collect();
+
+        if anchor_blocks.is_empty() {
+            return Ok(RebalanceResult {
+                source: "deterministic_fallback".to_string(),
+                rationale: "Rebalanced deterministically around busy meetings.".to_string(),
+                blocks: blocks.iter().map(ScheduleBlockDto::from).collect(),
+            });
+        }
+
+        let mut original_starts = BTreeMap::new();
+        let mut displaced_blocks = Vec::new();
+        for b in &anchor_blocks {
+            let s_min = (b.start_at - midnight).num_minutes();
+            let e_min = (b.end_at - midnight).num_minutes();
+            let tol = if b.block_type == BlockType::Lunch {
+                settings.lunch_tolerance_min
+            } else {
+                30
+            };
+            original_starts.insert(b.id.clone(), s_min);
+            displaced_blocks.push(RebalanceDisplacedBlock {
+                id: b.id.clone(),
+                block_type: b.block_type.as_str().to_string(),
+                duration_min: (e_min - s_min).max(0),
+                tolerance_min: tol,
+            });
+        }
+
+        let mut sorted_busy = busy_intervals.clone();
+        sorted_busy.sort_by_key(|&(s, e)| (s, e));
+        let mut cursor = day_start;
+        let mut free_slots = Vec::new();
+        for (bs, be) in &sorted_busy {
+            let cs = (*bs).max(day_start);
+            let ce = (*be).min(day_end);
+            if cs > cursor {
+                free_slots.push(RebalanceFreeSlot {
+                    start: format_hh_mm(cursor),
+                    end: format_hh_mm(cs),
+                });
+            }
+            cursor = cursor.max(ce);
+        }
+        if cursor < day_end {
+            free_slots.push(RebalanceFreeSlot {
+                start: format_hh_mm(cursor),
+                end: format_hh_mm(day_end),
+            });
+        }
+
+        let new_meeting = busy_slots
+            .first()
+            .map(|s| RebalanceMeeting {
+                start: format_hh_mm((s.start_at - midnight).num_minutes()),
+                end: format_hh_mm((s.end_at - midnight).num_minutes()),
+                title: s.title.clone(),
+            })
+            .unwrap_or(RebalanceMeeting {
+                start: settings.start_time.clone(),
+                end: settings.start_time.clone(),
+                title: "not provided".to_string(),
+            });
+
+        let now_min = (self.clock.now_utc() - midnight)
+            .num_minutes()
+            .clamp(0, 1439);
+        let request = RebalanceRequest {
+            workday_end: settings.end_time.clone(),
+            now: format_hh_mm(now_min),
+            new_meeting,
+            displaced_blocks,
+            free_slots,
+        };
+
+        let router = match self.build_local_ai_router(&config, skill.temperature) {
+            Ok(r) => r,
+            Err(_) => {
+                return Ok(RebalanceResult {
+                    source: "deterministic_fallback".to_string(),
+                    rationale:
+                        "Rejected non-loopback Local AI endpoint; used deterministic scheduler."
+                            .to_string(),
+                    blocks: blocks.iter().map(ScheduleBlockDto::from).collect(),
+                });
+            }
+        };
+
+        match router
+            .rebalance(
+                &request,
+                settings.locale,
+                Some(&skill),
+                &busy_intervals,
+                day_start,
+                day_end,
+                &original_starts,
+            )
+            .await
+        {
+            LocalAiDecisionOutcome::LocalAi(resp) => {
+                for upd in &resp.updates {
+                    if let (Ok(ns), Ok(ne)) = (
+                        parse_hh_mm("new_start", &upd.new_start),
+                        parse_hh_mm("new_end", &upd.new_end),
+                    ) {
+                        if let Some(blk) = blocks.iter_mut().find(|b| b.id == upd.id) {
+                            blk.start_at = midnight + Duration::minutes(ns);
+                            blk.end_at = midnight + Duration::minutes(ne);
+                            blk.source = BlockSource::LocalAi;
+                        }
+                    }
+                }
+                blocks.sort_by_key(|b| (b.start_at, b.id.clone()));
+                let recs: Vec<ScheduleBlockRecord> = blocks
+                    .iter()
+                    .filter(|b| b.status == BlockStatus::Planned && b.source != BlockSource::Manual)
+                    .map(block_to_record)
+                    .collect();
+                self.block_repo
+                    .replace_deterministic_for_date(workday_date, &recs)?;
+
+                Ok(RebalanceResult {
+                    source: "local_ai".to_string(),
+                    rationale: resp.rationale,
+                    blocks: blocks.iter().map(ScheduleBlockDto::from).collect(),
+                })
+            }
+            LocalAiDecisionOutcome::DeterministicFallback { reason } => Ok(RebalanceResult {
+                source: "deterministic_fallback".to_string(),
+                rationale: reason,
+                blocks: blocks.iter().map(ScheduleBlockDto::from).collect(),
+            }),
+        }
     }
 }
 
