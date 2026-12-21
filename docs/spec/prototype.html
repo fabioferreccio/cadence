@@ -1,0 +1,2187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cadence — Interactive UX Prototype</title>
+  <style>
+    :root {
+      --bg: #090b10;
+      --surface: rgba(20, 24, 34, 0.88);
+      --surface-solid: #131722;
+      --surface-2: rgba(32, 38, 54, 0.78);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --focus: #6366f1;
+      --focus-glow: rgba(99, 102, 241, 0.25);
+      --wellness: #10b981;
+      --meeting: #f59e0b;
+      --triage: #a855f7;
+      --idle: #64748b;
+      --danger: #ef4444;
+    }
+    body.light {
+      --bg: #f1f5f9;
+      --surface: rgba(255, 255, 255, 0.94);
+      --surface-solid: #ffffff;
+      --surface-2: #e2e8f0;
+      --border: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(15, 23, 42, 0.22);
+      --text: #0f172a;
+      --muted: #475569;
+    }
+    body.light .btn-emerald { color: #047857; border-color: rgba(4,120,87,0.35); background: rgba(16,185,129,0.12); }
+    body.light .btn-amber { color: #b45309; border-color: rgba(180,83,9,0.35); background: rgba(245,158,11,0.14); }
+    body.light .pipe-ok, body.light .bal-ok { color: #047857; border-color: rgba(4,120,87,0.35); }
+    body.light .pipe-run, body.light .bal-warn { color: #b45309; border-color: rgba(180,83,9,0.35); }
+    body.light .pipe-fail, body.light .bal-bad { color: #b91c1c; border-color: rgba(185,28,28,0.35); }
+    body.light .ext-link, body.light .strip-clock { color: #4338ca; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI Variable', 'Inter', system-ui, -apple-system, sans-serif; }
+    body {
+      background:
+        radial-gradient(circle at 12% 8%, rgba(99,102,241,0.12), transparent 36%),
+        radial-gradient(circle at 88% 92%, rgba(16,185,129,0.09), transparent 38%),
+        var(--bg);
+      color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.25); border-radius: 99px; }
+
+    /* Top Bar */
+    .proto-banner {
+      background: var(--surface); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border); padding: 9px 18px;
+      font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 3px solid var(--focus); display: grid; place-items: center;
+      box-shadow: 0 0 12px var(--focus-glow);
+    }
+    .brand-icon::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--wellness); }
+    .brand strong { color: var(--text); font-size: 13px; }
+    .proto-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .btn-primary { background: linear-gradient(135deg, #6366f1, #4f46e5); border-color: rgba(129,140,248,0.4); color: #fff; box-shadow: 0 4px 12px rgba(99,102,241,0.25); }
+    .btn-emerald { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.35); color: #10b981; }
+    .btn-amber { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.35); color: #f59e0b; }
+
+    /* Main 3-Column Dashboard */
+    .dashboard { flex: 1; display: grid; grid-template-columns: 270px 1fr 355px; overflow: hidden; }
+    .panel { padding: 18px; overflow-y: auto; border-right: 1px solid var(--border); }
+    .panel:last-child { border-right: none; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 700; margin-bottom: 10px; }
+
+    /* Left Rail */
+    .health-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 11px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+    }
+    .metric-row { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 500; }
+    .bar-bg { height: 6px; background: rgba(148,163,184,0.18); border-radius: 99px; overflow: hidden; margin-top: 5px; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #10b981, #34d399); border-radius: 99px; transition: width 0.3s; }
+    .conn-list { display: flex; flex-direction: column; gap: 6px; }
+    .conn-item {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--surface); border: 1px solid var(--border); padding: 8px 11px; border-radius: 10px;
+      font-size: 12px; transition: 0.15s;
+    }
+    .conn-item:hover { border-color: var(--border-strong); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; box-shadow: 0 0 8px currentColor; }
+    .dot-ok { background: var(--wellness); color: var(--wellness); }
+    .dot-v2 { background: var(--triage); color: var(--triage); }
+
+    /* Timeline */
+    .timeline-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; flex-wrap: wrap; }
+    .timeline { display: flex; flex-direction: column; gap: 9px; }
+    .block {
+      display: grid; grid-template-columns: 54px 1fr auto; align-items: center; gap: 12px;
+      background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--focus);
+      padding: 11px 14px; border-radius: 12px; transition: 0.15s;
+    }
+    .block:hover { border-color: var(--border-strong); transform: translateX(2px); }
+    .block.meeting { border-left-color: var(--meeting); background: linear-gradient(90deg, rgba(245,158,11,0.08), var(--surface) 45%); }
+    .block.wellness { border-left-color: var(--wellness); background: linear-gradient(90deg, rgba(16,185,129,0.08), var(--surface) 45%); }
+    .block.triage { border-left-color: var(--triage); background: linear-gradient(90deg, rgba(168,85,247,0.08), var(--surface) 45%); }
+    .block.active { border-color: rgba(99,102,241,0.5); box-shadow: 0 0 0 1px rgba(99,102,241,0.35), 0 8px 24px var(--focus-glow); }
+    .block.done { opacity: 0.48; }
+    .block.done .block-title { text-decoration: line-through; }
+    .block-time { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .block-title { font-size: 13px; font-weight: 600; }
+    .block-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .tag { font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+
+    /* Skeleton Shimmer (Non-blocking Sync) */
+    .skeleton {
+      height: 54px; border-radius: 12px; border: 1px solid var(--border);
+      background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
+      background-size: 200% 100%; animation: shimmer 1.2s infinite;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* Right Panel */
+    .tabs { display: flex; gap: 4px; margin-bottom: 10px; background: rgba(148,163,184,0.08); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+    .tab { flex: 1; text-align: center; padding: 6px 8px; font-size: 11.5px; font-weight: 600; border-radius: 7px; cursor: pointer; color: var(--muted); transition: 0.15s; }
+    .tab.active { background: var(--surface-solid); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
+    .card-item { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; font-size: 12px; }
+    .card-item-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-weight: 600; }
+    .card-item-meta { font-size: 12px; color: var(--muted); line-height: 1.4; margin-bottom: 9px; }
+    .card-item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .reply-box { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--border-strong); display: flex; flex-direction: column; gap: 7px; }
+    .ai-option { background: rgba(99,102,241,0.10); border: 1px solid rgba(99,102,241,0.25); border-radius: 8px; padding: 7px 9px; font-size: 11.5px; color: var(--text); cursor: pointer; text-align: left; }
+    .ai-option:hover { border-color: var(--focus); }
+    .reply-input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px; font-size: 12px; resize: vertical; min-height: 54px; outline: none; }
+    .map-input { flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 9px; font-size: 12px; outline: none; min-width: 0; }
+    .reply-input:focus, .map-input:focus { border-color: var(--focus); box-shadow: 0 0 0 2px var(--focus-glow); }
+
+    .pipe-ok { background: rgba(16,185,129,0.14); color: #10b981; border: 1px solid rgba(16,185,129,0.3); }
+    .pipe-fail { background: rgba(239,68,68,0.14); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); }
+    .pipe-run { background: rgba(245,158,11,0.14); color: #f59e0b; border: 1px solid rgba(245,158,11,0.3); }
+    .ext-link { color: #818cf8; text-decoration: none; font-size: 11.5px; font-weight: 600; }
+    .ext-link:hover { text-decoration: underline; }
+    .map-row { display: flex; gap: 6px; margin-top: 7px; }
+    .field-group { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .field-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .field-hint { font-size: 10px; color: var(--muted); opacity: 0.85; }
+    .filter-bar { display: flex; gap: 6px; margin-bottom: 11px; flex-wrap: wrap; align-items: center; }
+    .pill { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; }
+    .pill.active { background: var(--focus); color: #fff; border-color: var(--focus); }
+    .day-pill { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border-strong); font-size: 11.5px; font-weight: 600; cursor: pointer; background: var(--bg); color: var(--muted); }
+    .day-pill.active { background: var(--focus); color: #fff; border-color: var(--focus); }
+    .toggle-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+
+    .skills-split { display: grid; grid-template-columns: 200px 1fr; gap: 12px; height: 275px; }
+    .skills-sidebar { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); display: flex; flex-direction: column; overflow: hidden; }
+    .skills-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+    .skill-row { padding: 7px 9px; border-radius: 8px; font-size: 11.5px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; border: 1px solid transparent; }
+    .skill-row:hover { background: var(--surface-2); }
+    .skill-row.active { background: rgba(99,102,241,0.18); border-color: rgba(99,102,241,0.45); }
+    .scroll-box { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+
+    /* Active Timer & Up Next Strip */
+    .timer-strip {
+      background: linear-gradient(135deg, rgba(99,102,241,0.14), var(--surface) 60%);
+      border: 1px solid rgba(99,102,241,0.32); border-radius: 14px;
+      padding: 13px 15px; margin-bottom: 13px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.16);
+    }
+    .timer-strip-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .strip-clock { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: #a5b4fc; }
+    .up-next-list { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border); padding-top: 9px; }
+    .up-next-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 5px 8px; border-radius: 8px; background: rgba(148,163,184,0.06); font-size: 11.5px;
+    }
+    .up-next-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .up-next-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .type-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .type-dot.focus { background: var(--focus); }
+    .type-dot.wellness { background: var(--wellness); }
+    .type-dot.meeting { background: var(--meeting); }
+    .type-dot.triage { background: var(--triage); }
+
+    /* Up Next Popover (above Mini-Widget, z-index: 45) */
+    .up-next-popover {
+      position: fixed; bottom: 112px; right: 20px; width: 320px; max-height: 290px;
+      background: var(--surface-solid); border: 1px solid var(--border-strong); border-radius: 14px;
+      padding: 12px; box-shadow: 0 18px 46px rgba(0,0,0,0.55);
+      display: none; flex-direction: column; gap: 8px; z-index: 45; overflow: hidden;
+    }
+    .up-next-popover.show { display: flex; }
+    .up-next-pop-list { overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding-right: 2px; }
+
+    /* Floating Mini-Widget (z-index: 40) */
+    .mini-widget {
+      position: fixed; bottom: 56px; right: 20px; width: 300px;
+      background: var(--surface-solid); backdrop-filter: blur(16px);
+      border: 1px solid var(--border-strong); border-radius: 99px; padding: 9px 15px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.45), 0 0 0 1px rgba(99,102,241,0.22);
+      transition: all 0.22s ease; z-index: 40;
+    }
+    .mini-widget.fade-idle { opacity: 0.72; }
+    .mini-widget.fade-idle:hover { opacity: 1; }
+    .mini-widget.hidden { opacity: 0; pointer-events: none; transform: translateY(14px) scale(0.96); }
+    .mw-timer { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 7px; }
+    .mw-info { flex: 1; overflow: hidden; }
+    .mw-title { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mw-next { font-size: 10.5px; color: var(--muted); }
+    .mw-btns { display: flex; gap: 5px; }
+    .icon-btn { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); cursor: pointer; font-size: 11px; }
+    .icon-btn:hover { background: var(--focus); border-color: var(--focus); color: #fff; }
+
+    /* System Tray Context Menu (z-index: 90) */
+    .tray-menu {
+      position: fixed; bottom: 52px; right: 18px; width: 255px;
+      background: var(--surface-solid); border: 1px solid var(--border-strong); border-radius: 12px;
+      padding: 6px; box-shadow: 0 20px 50px rgba(0,0,0,0.55); display: none; flex-direction: column; gap: 2px; z-index: 90;
+    }
+    .tray-menu.show { display: flex; }
+    .tray-menu-item {
+      padding: 7px 10px; border-radius: 7px; font-size: 12px; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; color: var(--text);
+    }
+    .tray-menu-item:hover { background: var(--surface-2); }
+    .tray-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+
+    /* Modals & Tier 3 Calm Break Curtain (z-index: 100) */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 6, 10, 0.72); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; z-index: 100;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal {
+      background: var(--surface-solid); border: 1px solid var(--border-strong); border-radius: 16px;
+      width: 460px; max-width: 95vw; padding: 22px; display: flex; flex-direction: column; gap: 14px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.55); max-height: 90vh; overflow-y: auto;
+    }
+
+    /* Toast Notification (z-index: 200 — ALWAYS above modals!) */
+    .toast {
+      position: fixed; top: 56px; right: 20px; width: 345px;
+      background: var(--surface-solid); border: 1px solid rgba(16,185,129,0.55); border-radius: 12px;
+      padding: 14px 16px; box-shadow: 0 18px 44px rgba(0,0,0,0.55);
+      display: none; flex-direction: column; gap: 8px; z-index: 200;
+    }
+    .toast.show { display: flex; }
+
+    /* Taskbar (z-index: 30) */
+    .taskbar {
+      height: 44px; background: var(--surface); border-top: 1px solid var(--border);
+      padding: 0 18px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); z-index: 30;
+    }
+    .tray-pill {
+      display: flex; align-items: center; gap: 8px; background: var(--surface-2);
+      border: 1px solid var(--border-strong); padding: 5px 12px; border-radius: 8px; cursor: pointer; color: var(--text); font-weight: 500;
+    }
+    .tray-ring { width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--focus); }
+
+    /* Demo Simulator Dropdown (z-index: 95) */
+    .demo-wrap { position: relative; }
+    .demo-menu {
+      position: absolute; top: calc(100% + 6px); right: 0; width: 270px;
+      background: var(--surface-solid); border: 1px solid var(--border-strong); border-radius: 12px;
+      padding: 6px; box-shadow: 0 20px 50px rgba(0,0,0,0.55); display: none; flex-direction: column; gap: 2px; z-index: 95;
+    }
+    .demo-menu.show { display: flex; }
+
+    /* Timecard Balance Card */
+    .timecard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .tc-input {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border-strong);
+      border-radius: 7px; padding: 4px 6px; font-size: 11.5px; font-variant-numeric: tabular-nums; outline: none;
+    }
+    .tc-input:focus { border-color: var(--focus); box-shadow: 0 0 0 2px var(--focus-glow); }
+    .balance-badge {
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .bal-ok { background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.35); color: #10b981; }
+    .bal-warn { background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.35); color: #f59e0b; }
+    .bal-bad { background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.35); color: #ef4444; }
+
+    /* Daily & Monthly Reports */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .kpi-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-label { font-size: 10.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-val { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 10.5px; color: var(--muted); }
+    .dist-bar { height: 10px; border-radius: 99px; overflow: hidden; display: flex; background: var(--surface-2); }
+    .dist-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 6px; }
+    .dist-legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .rep-table-wrap { max-height: 230px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+    .rep-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .rep-table th {
+      position: sticky; top: 0; background: var(--surface-solid); color: var(--muted);
+      text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 8px 10px; border-bottom: 1px solid var(--border);
+    }
+    .rep-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+    .rep-table tr:last-child td { border-bottom: none; }
+    .rep-table tr.holiday-row td { background: rgba(16,185,129,0.06); color: #34d399; }
+  </style>
+</head>
+<body>
+  <div class="proto-banner">
+    <div class="brand">
+      <div class="brand-icon" id="brandIcon"></div>
+      <div><strong>Cadence</strong> <span class="tag" style="color:#f59e0b;border:1px solid rgba(245,158,11,0.35);background:rgba(245,158,11,0.12);margin-left:4px" title="SemVer 2.0.0 Pre-release Channel">v0.1.0-alpha.1 · ALPHA</span> · Interactive UX Prototype <span style="opacity:0.7">(Simulated Data)</span></div>
+    </div>
+    <div class="proto-actions">
+      <select class="btn" id="langSelect" onchange="setLocale(this.value)" title="Language / Idioma">
+        <option value="pt-BR">🇧🇷 PT-BR</option>
+        <option value="en">🇺🇸 EN</option>
+        <option value="es">🇪🇸 ES</option>
+        <option value="it">🇮🇹 IT</option>
+      </select>
+      <button class="btn" id="btnReports" onclick="openReportsModal('daily')">📊 Relatórios</button>
+      <button class="btn" id="btnSettings" onclick="openSettingsModal('workday')">⚙ Configurações</button>
+      <button class="btn btn-amber" id="dndBtn" onclick="toggleDnd()">🔕 Auto-DND: OFF</button>
+      <button class="btn" onclick="toggleTheme()" id="themeBtn">☀ Claro</button>
+      <div class="demo-wrap">
+        <button class="btn" id="btnDemoSim" onclick="toggleDemoMenu()">🧪 Simulador Demo ▾</button>
+        <div class="demo-menu" id="demoMenu">
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);padding:4px 8px;font-weight:700">Prototype Test Triggers</div>
+          <div class="tray-menu-item" onclick="showToast('💧 Water + Stretch', 'Pomodoro complete. Drink 250ml and stretch for 2 min.'); closeDemoMenu()"><span>🔔 Simulate Water/Focus Alert</span></div>
+          <div class="tray-menu-item" onclick="openCalmBreakCard(); closeDemoMenu()"><span>🧘 Simulate Break Screen Overlay</span></div>
+          <div class="tray-menu-item" onclick="openOnboardingModal(); closeDemoMenu()"><span>🚀 Preview First-Run Onboarding</span></div>
+          <div class="tray-menu-sep"></div>
+          <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);padding:4px 8px;font-weight:700">Timecard Scenarios</div>
+          <div class="tray-menu-item" onclick="applyTimecardScenario('late_lunch'); closeDemoMenu()"><span>🍽 Late Lunch (+15m over)</span></div>
+          <div class="tray-menu-item" onclick="applyTimecardScenario('overtime'); closeDemoMenu()"><span>⚡ Overtime Day (+45m)</span></div>
+          <div class="tray-menu-item" onclick="applyTimecardScenario('deficit'); closeDemoMenu()"><span>⚠️ Short Day (-30m owed)</span></div>
+          <div class="tray-menu-item" onclick="applyTimecardScenario('reset'); closeDemoMenu()"><span>✅ Reset On-Target Day</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dashboard">
+    <!-- LEFT RAIL -->
+    <aside class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h2 style="margin:0" data-i18n="timecardTitle">Workday Timecard</h2>
+        <span class="tag" id="tcStatusTag">WORKING</span>
+      </div>
+      <div class="health-card" id="timecardCard"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h2 style="margin:0" data-i18n="healthTitle">Today's Health</h2>
+        <button class="btn" style="padding:2px 7px;font-size:11px" data-i18n="editGoals" onclick="openSettingsModal('wellness')">Edit Goals</button>
+      </div>
+      <div class="health-card" id="healthCard"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h2 style="margin:0" data-i18n="connectionsTitle">Connections</h2>
+        <button class="btn" style="padding:3px 7px;font-size:11px" data-i18n="manage" onclick="openIntegrationsModal('calendars')">⚙ Manage</button>
+      </div>
+      <div class="conn-list" id="connList"></div>
+    </aside>
+
+    <!-- CENTER STAGE -->
+    <main class="panel">
+      <div class="timeline-header">
+        <div>
+          <h2 style="margin:0" data-i18n="timelineTitle">Unified Daily Timeline</h2>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px" id="workdaySummary">Workday 09:00–18:00 · Pomodoro 25/5/15m</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn" data-i18n="btnSync" onclick="simulateSync()" title="Non-blocking background calendar sync">🔄 Sync</button>
+          <button class="btn btn-emerald" data-i18n="btnNewEvent" onclick="openNewEventModal()">+ New Event</button>
+          <button class="btn btn-primary" data-i18n="btnAiRebalance" onclick="aiRebalance()">✨ AI Rebalance</button>
+        </div>
+      </div>
+      <div class="timer-strip" id="timerStrip"></div>
+      <div class="filter-bar" id="timelineFilters"></div>
+      <div class="timeline" id="timeline"></div>
+    </main>
+
+    <!-- RIGHT PANEL -->
+    <aside class="panel">
+      <div class="tabs">
+        <div class="tab active" id="tabSlack" onclick="switchTab('slack')">Slack FIFO (2)</div>
+        <div class="tab" id="tabTasks" onclick="switchTab('tasks')">GitLab / GitHub / ClickUp</div>
+      </div>
+      <div style="margin-bottom:8px;display:flex;gap:6px">
+        <input class="map-input" id="rightSearch" placeholder="Search messages, PRs, MRs, tasks..." oninput="renderRight()" />
+      </div>
+      <div id="rightContent"></div>
+    </aside>
+  </div>
+
+  <!-- FLOATING MINI-WIDGET -->
+  <div class="mini-widget fade-idle" id="miniWidget">
+    <div class="mw-timer"><span class="dot" id="mwDot" style="background:var(--focus);color:var(--focus);margin:0"></span><span id="mwClock">24:59</span></div>
+    <div class="mw-info">
+      <div class="mw-title" id="mwTask">Focus · GitLab !142 Auth Fix</div>
+      <div class="mw-next" id="mwNext" style="cursor:pointer" title="Click to view upcoming timer events" onclick="toggleUpNextPopover()">Next: 💧 Water + Stretch</div>
+    </div>
+    <div class="mw-btns">
+      <button class="icon-btn" title="Pause / Resume (Ctrl+Alt+P)" onclick="toggleTimer()" id="playBtn">⏸</button>
+      <button class="icon-btn" title="Snooze +5m" onclick="snoozeTimer(5)">+5</button>
+      <button class="icon-btn" title="Upcoming Timer Events" onclick="toggleUpNextPopover()">≡</button>
+    </div>
+  </div>
+
+  <!-- UP NEXT POPOVER -->
+  <div class="up-next-popover" id="upNextPopover"></div>
+
+  <!-- SYSTEM TRAY CONTEXT MENU -->
+  <div class="tray-menu" id="trayMenu">
+    <div class="tray-menu-item" onclick="toggleTimer(); closeTrayMenu()"><span>▶ / ⏸ Pause Pomodoro</span><span class="tag">Ctrl+Alt+P</span></div>
+    <div class="tray-menu-item" onclick="snoozeTimer(5); closeTrayMenu()"><span>⏱ Snooze +5m</span><span class="tag">+5m</span></div>
+    <div class="tray-menu-item" onclick="snoozeTimer(10); closeTrayMenu()"><span>⏱ Snooze +10m</span><span class="tag">+10m</span></div>
+    <div class="tray-menu-item" onclick="logWater(); closeTrayMenu()"><span>💧 Quick Log Water</span><span class="tag">Ctrl+Alt+L</span></div>
+    <div class="tray-menu-item" onclick="logStretch(); closeTrayMenu()"><span>🧘 Quick Log Stretch</span><span class="tag">+1</span></div>
+    <div class="tray-menu-sep"></div>
+    <div class="tray-menu-item" onclick="toggleWidget(); closeTrayMenu()"><span>👁 Toggle Mini-Widget</span><span class="tag">Ctrl+Alt+W</span></div>
+    <div class="tray-menu-item" onclick="toggleDnd(); closeTrayMenu()"><span>🔕 Meeting-Safe DND</span><span class="tag">Ctrl+Alt+D</span></div>
+    <div class="tray-menu-item" onclick="simulateSync(); closeTrayMenu()"><span>🔄 Sync Calendars Now</span></div>
+    <div class="tray-menu-sep"></div>
+    <div class="tray-menu-item" onclick="openSettingsModal('workday'); closeTrayMenu()"><span>⚙ Preferences</span></div>
+  </div>
+
+  <!-- TOAST NOTIFICATION (Tier 2 — z-index 200) -->
+  <div class="toast" id="toast">
+    <div style="font-weight:600;font-size:13px" id="toastTitle"></div>
+    <div style="font-size:12px;color:var(--muted)" id="toastBody"></div>
+    <div style="display:flex;gap:6px;margin-top:4px">
+      <button class="btn btn-emerald" onclick="logWater(); hideToast()">Done ✓</button>
+      <button class="btn" onclick="snoozeTimer(5); hideToast()">Snooze +5m</button>
+      <button class="btn" onclick="hideToast()">Skip</button>
+    </div>
+  </div>
+
+  <!-- TIER 3 CALM BREAK CARD (Lunch / Long Stretch Overlay) -->
+  <div class="modal-backdrop" id="calmBreakModal">
+    <div class="modal" style="text-align:center;width:400px">
+      <div style="font-size:32px">🧘‍♂️ 💧</div>
+      <h3 style="font-size:18px">Time to Stand Up & Stretch</h3>
+      <p style="font-size:13px;color:var(--muted);line-height:1.5">Tier 3 Calm Break Card (opt-in). Automatically suppressed whenever you are in a busy meeting or Meeting-Safe DND.</p>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:6px">
+        <button class="btn btn-emerald" onclick="logStretch(); closeCalmBreakCard()">✓ Start 3m Stretch</button>
+        <button class="btn" onclick="snoozeTimer(15); closeCalmBreakCard()">Delay 15m (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ZERO-FRICTION ONBOARDING MODAL (< 60s) -->
+  <div class="modal-backdrop" id="onboardingModal">
+    <div class="modal" style="width:480px">
+      <div class="tag" style="align-self:flex-start">First-Run · Ready in &lt; 60s</div>
+      <h3 style="font-size:17px">🚀 Welcome to Cadence</h3>
+      <p style="font-size:12.5px;color:var(--muted);line-height:1.5">Start immediately with Pomodoro + WHO/Ergonomic wellness defaults. Connect Google, Outlook, Ollama, Slack, GitLab/GitHub & ClickUp progressively whenever you want.</p>
+      <div style="display:flex;gap:10px">
+        <div class="field-group"><label class="field-label">Workday Start</label><input class="map-input" id="obStart" type="time" value="09:00" /></div>
+        <div class="field-group"><label class="field-label">Workday End</label><input class="map-input" id="obEnd" type="time" value="18:00" /></div>
+        <div class="field-group"><label class="field-label">Lunch Anchor</label><input class="map-input" id="obLunch" type="time" value="12:00" /></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:6px">
+        <button class="btn" onclick="closeOnboardingModal(); openIntegrationsModal('calendars')">Connect Calendars Now</button>
+        <button class="btn btn-primary" onclick="finishOnboarding()">Start Healthy Workday ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GENERAL SETTINGS MODAL (5 TABS COVERING FULL SCOPE) -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal" style="width:680px">
+      <h3 style="font-size:16px" data-i18n="settingsTitle">⚙ General Preferences</h3>
+      <div class="tabs" style="margin:0">
+        <div class="tab active" id="stTabWorkday" onclick="switchSettingsTab('workday')">Workday & Pomodoro</div>
+        <div class="tab" id="stTabWellness" onclick="switchSettingsTab('wellness')">Wellness & Breaks</div>
+        <div class="tab" id="stTabHolidays" onclick="switchSettingsTab('holidays')">Holidays</div>
+        <div class="tab" id="stTabDesktop" onclick="switchSettingsTab('desktop')">Desktop & Shortcuts</div>
+        <div class="tab" id="stTabBackup" onclick="switchSettingsTab('backup')">Backup & Data</div>
+      </div>
+      <div id="settingsBody" style="display:flex;flex-direction:column;gap:10px;font-size:12px"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
+        <button class="btn" data-i18n="cancel" onclick="closeSettingsModal()">Cancel</button>
+        <button class="btn btn-primary" data-i18n="saveTimeline" onclick="saveAllSettings()">💾 Save & Recalculate Timeline</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEW EVENT MODAL -->
+  <div class="modal-backdrop" id="newEventModal">
+    <div class="modal">
+      <h3 style="font-size:16px">📅 New Event / Block</h3>
+      <div class="field-group">
+        <label class="field-label">Title</label>
+        <input class="map-input" id="evTitle" placeholder="e.g. 1:1 Tech Lead, Doctor, Deep Work" />
+      </div>
+      <div style="display:flex;gap:8px">
+        <div class="field-group"><label class="field-label">Start Time</label><input class="map-input" id="evTime" type="time" value="14:30" /></div>
+        <div class="field-group">
+          <label class="field-label">Block Type</label>
+          <select class="map-input" id="evType">
+            <option value="meeting">Meeting / Appointment</option>
+            <option value="focus">Focus / Pomodoro Block</option>
+            <option value="wellness">Wellness / Personal Break</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Destination</label>
+        <select class="map-input" id="evTarget">
+          <option value="local">Local Only (Cadence SQLite)</option>
+          <option value="google">Sync to Google Calendar (Personal)</option>
+          <option value="outlook">Sync to Outlook / M365 (Client A)</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px">
+        <button class="btn" onclick="closeNewEventModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="createNewEvent()">Add to Timeline</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INTEGRATIONS & LOCAL AI MODAL -->
+  <div class="modal-backdrop" id="integrationsModal">
+    <div class="modal" style="width:680px">
+      <h3 style="font-size:16px">🔌 Integrations & Local AI Setup</h3>
+      <div style="font-size:11px;color:var(--muted)">🔒 All OAuth tokens & API keys are stored encrypted in <strong>Windows Credential Manager (OS Keychain)</strong> — never in plain text or SQLite.</div>
+      <div class="tabs" style="margin:0">
+        <div class="tab active" id="intTabCal" onclick="switchIntTab('calendars')">Calendars (Google / Outlook)</div>
+        <div class="tab" id="intTabAi" onclick="switchIntTab('ai')">Local AI & Skills</div>
+        <div class="tab" id="intTabDev" onclick="switchIntTab('dev')">GitHub / GitLab / ClickUp / Slack</div>
+      </div>
+      <div id="intModalBody" style="display:flex;flex-direction:column;gap:10px;font-size:12px"></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:4px">
+        <button class="btn btn-primary" onclick="closeIntegrationsModal()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DAILY & MONTHLY REPORTS MODAL -->
+  <div class="modal-backdrop" id="reportsModal">
+    <div class="modal" style="width:760px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3 style="font-size:16px" data-i18n="reportsModalTitle">📊 Activity & Hours Reports</h3>
+        <span class="tag">Local SQLite Analytics</span>
+      </div>
+      <div class="tabs" style="margin:0">
+        <div class="tab active" id="repTabDaily" onclick="switchReportTab('daily')">Daily Report</div>
+        <div class="tab" id="repTabMonthly" onclick="switchReportTab('monthly')">Monthly Report</div>
+      </div>
+      <div id="reportsBody" style="display:flex;flex-direction:column;gap:12px;font-size:12px"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;flex-wrap:wrap;gap:8px">
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-emerald" data-i18n="exportCsv" onclick="exportReportCsv()">⬇ Export CSV</button>
+          <button class="btn" data-i18n="copyMd" onclick="copyReportMarkdown()">📋 Copy Markdown</button>
+        </div>
+        <button class="btn btn-primary" data-i18n="close" onclick="closeReportsModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- END-OF-DAY WIND-DOWN MODAL -->
+  <div class="modal-backdrop" id="windDownModal">
+    <div class="modal">
+      <h3 style="font-size:16px">🌙 End-of-Day Wind-Down</h3>
+      <p style="font-size:13px;color:var(--muted)">30-second wrap-up to protect your energy and close your mental loops:</p>
+      <div class="health-card" style="margin:0">
+        <div class="metric-row"><span>Clock-In / Exit</span><strong id="modalTimeRange">—</strong></div>
+        <div class="metric-row"><span>Lunch Duration</span><strong id="modalLunch">—</strong></div>
+        <div class="metric-row"><span>Worked vs. Target</span><strong id="modalWorked">—</strong></div>
+        <div class="metric-row"><span>Hour Balance</span><strong id="modalBalance">—</strong></div>
+        <div class="metric-row"><span>Pomodoros Completed</span><strong>5 / 6 (83%)</strong></div>
+        <div class="metric-row"><span>Hydration & Stretch</span><strong id="modalHealth"></strong></div>
+        <div class="metric-row"><span>Overtime Logged Today</span><strong id="modalOvertime">0 min</strong></div>
+        <div class="metric-row"><span>Rollover to Tomorrow</span><strong>ClickUp CU-88 · GitLab !89</strong></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn btn-amber" onclick="toggleOvertime(); closeWindDown()">Authorize Overtime (+30m)</button>
+        <button class="btn btn-primary" onclick="closeWindDown()">Close Day & Rest</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIMULATED WINDOWS TASKBAR / SYSTEM TRAY -->
+  <div class="taskbar">
+    <div>Windows Taskbar Simulation · Tauri v2 (~52 MB RAM) · Click Tray Pill for Quick Menu</div>
+    <div class="tray-pill" onclick="toggleTrayMenu()" title="Click to open System Tray Menu">
+      <div class="tray-ring" id="trayRing"></div>
+      <span id="trayText">Focus 24:59</span>
+      <span style="opacity:0.6">▴</span>
+    </div>
+  </div>
+
+  <script>
+    // === CORE STATE ===
+    let cfg = {
+      start: '09:00', end: '18:00',
+      workdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+      maxOvertimeMin: 120,
+      pomoMin: 25, shortBreak: 5, longBreak: 15, cycles: 4,
+      // Market-standard wellness defaults (fully customizable)
+      waterGoalCups: 8, waterCupMl: 250, // WHO baseline: 2000ml (8 x 250ml)
+      stretchGoal: 4, stretchIntervalMin: 90, // Ergonomic baseline: every 90m
+      bundleMicroBreaks: true,
+      coffeeEnabled: true, coffeeTime: '10:15',
+      lunchTime: '12:00', lunchDuration: 60, lunchTolerance: 45,
+      snackEnabled: true, snackTime: '16:00',
+      // Desktop & alerts
+      autoDndMeetings: true, tier3Overlay: true, widgetFadeIdle: true, soundChime: true,
+      locale: 'pt-BR'
+    };
+
+    // === MULTI-LANGUAGE i18n (pt-BR, en, es, it) ===
+    const I18N = {
+      'pt-BR': {
+        btnReports: '📊 Relatórios', btnSettings: '⚙ Configurações', btnDemoSim: '🧪 Simulador Demo ▾',
+        dndOff: '🔕 Auto-DND: OFF', dndOn: '🔕 Auto-DND: ON', themeLight: '☀ Claro', themeDark: '🌙 Escuro',
+        timecardTitle: 'Ponto da Jornada', healthTitle: 'Saúde de Hoje', editGoals: 'Editar Metas',
+        connectionsTitle: 'Conexões', manage: '⚙ Gerenciar', timelineTitle: 'Linha do Tempo Diária',
+        btnSync: '🔄 Sincronizar', btnNewEvent: '+ Novo Evento', btnAiRebalance: '✨ Rebalancear IA',
+        searchPlaceholder: 'Buscar mensagens, PRs, MRs, tarefas...',
+        settingsTitle: '⚙ Preferências Gerais', cancel: 'Cancelar', close: 'Fechar',
+        saveTimeline: '💾 Salvar e Recalcular Linha do Tempo',
+        stWorkday: 'Jornada & Pomodoro', stWellness: 'Saúde & Pausas', stHolidays: 'Feriados',
+        stDesktop: 'Desktop & Atalhos', stBackup: 'Backup & Dados',
+        reportsModalTitle: '📊 Relatórios de Atividades & Horas', repDaily: 'Relatório Diário',
+        repMonthly: 'Relatório Mensal', exportCsv: '⬇ Exportar CSV', copyMd: '📋 Copiar Markdown',
+        tcNotStarted: 'NÃO INICIADA', tcWorking: 'TRABALHANDO', tcLunch: 'NO ALMOÇO', tcEnded: 'ENCERRADA',
+        dailyBalance: 'Saldo do Dia', onTarget: '✅ Na Meta (0m)', owes: '⚠️ Devendo', left: 'restantes',
+        overtime: 'Hora Extra', workedTarget: 'Trabalhado / Meta', lunchDur: 'Duração do Almoço',
+        expectedExit: 'Saída Prevista', clockIn: 'Entrada', clockOut: 'Saída', nowSim: 'Agora (Sim)',
+        lunchOut: 'Saída Almoço', lunchIn: 'Retorno Almoço', startDay: '▶ Iniciar Jornada',
+        btnLunch: '🍽 Almoço', returnLunch: '↩ Voltar do Almoço', endDay: '⏹ Encerrar Dia',
+        reopenDay: '🔄 Reabrir Jornada', summary: 'Resumo',
+        water: '💧 Água', stretch: '🧘 Alongamento', every: 'a cada',
+        activeTimer: 'Bloco Ativo do Timer', idleBlock: 'Ocioso — Inicie o próximo bloco',
+        pause: '⏸ Pausar', resume: '▶ Retomar', nextBlock: '⏭ Próximo Bloco',
+        upNext: 'A Seguir', viewAll: 'Ver Todos', skip: 'Pular', upNextQueue: 'Fila A Seguir',
+        noUpcoming: 'Sem mais blocos agendados hoje.', nextPrefix: 'Próximo',
+        allDone: 'Todos os blocos concluídos 🎉', inMeetingDnd: 'Em Reunião (DND)',
+        going: '✓ Vou', hideLocal: '🙈 Ocultar Local', declineNotify: '✗ Recusar & Notificar',
+        workdayLabel: 'Jornada', tabTasks: 'GitLab / GitHub / ClickUp',
+        langLabel: 'Idioma da Interface', langChangedTitle: '🌐 Idioma Atualizado',
+        langChangedBody: 'Interface e dicas da IA local alteradas para Português (BR).',
+        backupNote: '🔒 Backup Local Sanitizado: tokens OAuth e chaves de API ficam somente no OS Keychain e nunca são exportados.',
+        exportBundle: 'Exportar Pacote JSON Versionado (schema v1.0)',
+        exportFull: '⬇ Backup Completo (.json)', exportSettings: '⬇ Só Configurações & Skills',
+        exportTimecard: '⬇ Só Ponto / Jornada', importTitle: 'Importar Backup (.json)',
+        importMode: 'Modo de Importação', importMerge: 'Mesclar com dados atuais (Seguro)',
+        importReplace: 'Substituir estado atual', chooseBackup: '📤 Escolher Backup (.json)',
+        loadSample: '🧪 Testar Importação Demo',
+        kpiWorked: 'Trabalhado / Meta', kpiBalance: 'Saldo do Dia', kpiLunch: 'Duração do Almoço',
+        kpiWellness: 'Adesão Saúde', selectDay: 'Selecionar Dia', selectMonth: 'Selecionar Mês',
+        totalWorked: 'Total Trabalhado', hourBank: 'Banco de Horas', avgWellness: 'Média Saúde',
+        timeDist: 'Distribuição de Tempo por Categoria', holidayLabel: 'Feriado',
+        focus: 'Foco', meetings: 'Reuniões', triage: 'Triagem', wellness: 'Saúde'
+      },
+      en: {
+        btnReports: '📊 Reports', btnSettings: '⚙ Settings', btnDemoSim: '🧪 Demo Simulator ▾',
+        dndOff: '🔕 Auto-DND: OFF', dndOn: '🔕 Auto-DND: ON', themeLight: '☀ Light', themeDark: '🌙 Dark',
+        timecardTitle: 'Workday Timecard', healthTitle: "Today's Health", editGoals: 'Edit Goals',
+        connectionsTitle: 'Connections', manage: '⚙ Manage', timelineTitle: 'Unified Daily Timeline',
+        btnSync: '🔄 Sync', btnNewEvent: '+ New Event', btnAiRebalance: '✨ AI Rebalance',
+        searchPlaceholder: 'Search messages, PRs, MRs, tasks...',
+        settingsTitle: '⚙ General Preferences', cancel: 'Cancel', close: 'Close',
+        saveTimeline: '💾 Save & Recalculate Timeline',
+        stWorkday: 'Workday & Pomodoro', stWellness: 'Wellness & Breaks', stHolidays: 'Holidays',
+        stDesktop: 'Desktop & Shortcuts', stBackup: 'Backup & Data',
+        reportsModalTitle: '📊 Activity & Hours Reports', repDaily: 'Daily Report',
+        repMonthly: 'Monthly Report', exportCsv: '⬇ Export CSV', copyMd: '📋 Copy Markdown',
+        tcNotStarted: 'NOT STARTED', tcWorking: 'WORKING', tcLunch: 'ON LUNCH', tcEnded: 'ENDED',
+        dailyBalance: 'Daily Balance', onTarget: '✅ On Target (0m)', owes: '⚠️ Owes', left: 'left',
+        overtime: 'Overtime', workedTarget: 'Worked / Target', lunchDur: 'Lunch Duration',
+        expectedExit: 'Expected Exit', clockIn: 'Clock-In', clockOut: 'Clock-Out', nowSim: 'Now (Sim)',
+        lunchOut: 'Lunch Out', lunchIn: 'Lunch In', startDay: '▶ Start Workday',
+        btnLunch: '🍽 Lunch', returnLunch: '↩ Return from Lunch', endDay: '⏹ End Day',
+        reopenDay: '🔄 Reopen Workday', summary: 'Summary',
+        water: '💧 Water', stretch: '🧘 Stretch', every: 'every',
+        activeTimer: 'Active Timer Block', idleBlock: 'Idle — Start Next Block',
+        pause: '⏸ Pause', resume: '▶ Resume', nextBlock: '⏭ Next Block',
+        upNext: 'Up Next', viewAll: 'View All', skip: 'Skip', upNextQueue: 'Up Next Queue',
+        noUpcoming: 'No more upcoming timer events today.', nextPrefix: 'Next',
+        allDone: 'All blocks done 🎉', inMeetingDnd: 'In Meeting (DND)',
+        going: '✓ Going', hideLocal: '🙈 Hide Local', declineNotify: '✗ Decline & Notify',
+        workdayLabel: 'Workday', tabTasks: 'GitLab / GitHub / ClickUp',
+        langLabel: 'Interface Language', langChangedTitle: '🌐 Language Updated',
+        langChangedBody: 'Interface and local AI hints switched to English.',
+        backupNote: '🔒 Sanitized Local Backup: OAuth tokens & API keys stay strictly in OS Keychain and are never exported.',
+        exportBundle: 'Export Versioned JSON Bundle (schema v1.0)',
+        exportFull: '⬇ Full Backup (.json)', exportSettings: '⬇ Settings & Skills Only',
+        exportTimecard: '⬇ Timecard / Ponto Only', importTitle: 'Import Backup (.json)',
+        importMode: 'Import Mode', importMerge: 'Merge with current data (Safe)',
+        importReplace: 'Replace current state', chooseBackup: '📤 Choose Backup (.json)',
+        loadSample: '🧪 Load Sample Import',
+        kpiWorked: 'Worked / Target', kpiBalance: 'Daily Balance', kpiLunch: 'Lunch Duration',
+        kpiWellness: 'Wellness Adherence', selectDay: 'Select Day', selectMonth: 'Select Month',
+        totalWorked: 'Total Worked', hourBank: 'Hour Bank', avgWellness: 'Avg Wellness',
+        timeDist: 'Time Distribution by Category', holidayLabel: 'Holiday',
+        focus: 'Focus', meetings: 'Meetings', triage: 'Triage', wellness: 'Wellness'
+      },
+      es: {
+        btnReports: '📊 Informes', btnSettings: '⚙ Ajustes', btnDemoSim: '🧪 Simulador Demo ▾',
+        dndOff: '🔕 Auto-DND: OFF', dndOn: '🔕 Auto-DND: ON', themeLight: '☀ Claro', themeDark: '🌙 Oscuro',
+        timecardTitle: 'Control de Jornada', healthTitle: 'Salud de Hoy', editGoals: 'Editar Metas',
+        connectionsTitle: 'Conexiones', manage: '⚙ Gestionar', timelineTitle: 'Línea de Tiempo Diaria',
+        btnSync: '🔄 Sincronizar', btnNewEvent: '+ Nuevo Evento', btnAiRebalance: '✨ Rebalancear IA',
+        searchPlaceholder: 'Buscar mensajes, PRs, MRs, tareas...',
+        settingsTitle: '⚙ Preferencias Generales', cancel: 'Cancelar', close: 'Cerrar',
+        saveTimeline: '💾 Guardar y Recalcular',
+        stWorkday: 'Jornada y Pomodoro', stWellness: 'Salud y Pausas', stHolidays: 'Feriados',
+        stDesktop: 'Escritorio y Atajos', stBackup: 'Backup y Datos',
+        reportsModalTitle: '📊 Informes de Actividad y Horas', repDaily: 'Informe Diario',
+        repMonthly: 'Informe Mensual', exportCsv: '⬇ Exportar CSV', copyMd: '📋 Copiar Markdown',
+        tcNotStarted: 'NO INICIADA', tcWorking: 'TRABAJANDO', tcLunch: 'ALMUERZO', tcEnded: 'FINALIZADA',
+        dailyBalance: 'Saldo Diario', onTarget: '✅ En Meta (0m)', owes: '⚠️ Debe', left: 'restantes',
+        overtime: 'Horas Extra', workedTarget: 'Trabajado / Meta', lunchDur: 'Duración Almuerzo',
+        expectedExit: 'Salida Prevista', clockIn: 'Entrada', clockOut: 'Salida', nowSim: 'Ahora (Sim)',
+        lunchOut: 'Salida Almuerzo', lunchIn: 'Vuelta Almuerzo', startDay: '▶ Iniciar Jornada',
+        btnLunch: '🍽 Almuerzo', returnLunch: '↩ Volver del Almuerzo', endDay: '⏹ Finalizar Día',
+        reopenDay: '🔄 Reabrir Jornada', summary: 'Resumen',
+        water: '💧 Agua', stretch: '🧘 Estiramiento', every: 'cada',
+        activeTimer: 'Bloque Activo', idleBlock: 'Inactivo — Inicie el siguiente bloque',
+        pause: '⏸ Pausar', resume: '▶ Reanudar', nextBlock: '⏭ Siguiente Bloque',
+        upNext: 'A Continuación', viewAll: 'Ver Todos', skip: 'Omitir', upNextQueue: 'Cola Siguiente',
+        noUpcoming: 'No hay más bloques hoy.', nextPrefix: 'Siguiente',
+        allDone: 'Todo completado 🎉', inMeetingDnd: 'En Reunión (DND)',
+        going: '✓ Asistiré', hideLocal: '🙈 Ocultar Local', declineNotify: '✗ Rechazar y Avisar',
+        workdayLabel: 'Jornada', tabTasks: 'GitLab / GitHub / ClickUp',
+        langLabel: 'Idioma de la Interfaz', langChangedTitle: '🌐 Idioma Actualizado',
+        langChangedBody: 'Interfaz y sugerencias de IA cambiadas a Español.',
+        backupNote: '🔒 Copia Local Segura: los tokens OAuth y claves API permanecen en OS Keychain y nunca se exportan.',
+        exportBundle: 'Exportar Paquete JSON Versionado (schema v1.0)',
+        exportFull: '⬇ Backup Completo (.json)', exportSettings: '⬇ Solo Ajustes y Skills',
+        exportTimecard: '⬇ Solo Control Horario', importTitle: 'Importar Backup (.json)',
+        importMode: 'Modo de Importación', importMerge: 'Combinar con datos actuales (Seguro)',
+        importReplace: 'Reemplazar estado actual', chooseBackup: '📤 Elegir Backup (.json)',
+        loadSample: '🧪 Probar Importación Demo',
+        kpiWorked: 'Trabajado / Meta', kpiBalance: 'Saldo Diario', kpiLunch: 'Duración Almuerzo',
+        kpiWellness: 'Adhesión Salud', selectDay: 'Seleccionar Día', selectMonth: 'Seleccionar Mes',
+        totalWorked: 'Total Trabajado', hourBank: 'Banco de Horas', avgWellness: 'Media Salud',
+        timeDist: 'Distribución de Tiempo por Categoría', holidayLabel: 'Feriado',
+        focus: 'Enfoque', meetings: 'Reuniones', triage: 'Triaje', wellness: 'Salud'
+      },
+      it: {
+        btnReports: '📊 Report', btnSettings: '⚙ Impostazioni', btnDemoSim: '🧪 Simulatore Demo ▾',
+        dndOff: '🔕 Auto-DND: OFF', dndOn: '🔕 Auto-DND: ON', themeLight: '☀ Chiaro', themeDark: '🌙 Scuro',
+        timecardTitle: 'Cartellino Giornata', healthTitle: 'Salute di Oggi', editGoals: 'Modifica Obiettivi',
+        connectionsTitle: 'Connessioni', manage: '⚙ Gestisci', timelineTitle: 'Timeline Giornaliera',
+        btnSync: '🔄 Sincronizza', btnNewEvent: '+ Nuovo Evento', btnAiRebalance: '✨ Ribilancia IA',
+        searchPlaceholder: 'Cerca messaggi, PR, MR, attività...',
+        settingsTitle: '⚙ Preferenze Generali', cancel: 'Annulla', close: 'Chiudi',
+        saveTimeline: '💾 Salva e Ricalcola Timeline',
+        stWorkday: 'Giornata & Pomodoro', stWellness: 'Benessere & Pause', stHolidays: 'Festività',
+        stDesktop: 'Desktop & Scorciatoie', stBackup: 'Backup & Dati',
+        reportsModalTitle: '📊 Report Attività e Ore', repDaily: 'Report Giornaliero',
+        repMonthly: 'Report Mensile', exportCsv: '⬇ Esporta CSV', copyMd: '📋 Copia Markdown',
+        tcNotStarted: 'NON INIZIATA', tcWorking: 'AL LAVORO', tcLunch: 'PAUSA PRANZO', tcEnded: 'TERMINATA',
+        dailyBalance: 'Saldo Giorno', onTarget: '✅ In Obiettivo (0m)', owes: '⚠️ Mancano', left: 'rimanenti',
+        overtime: 'Straordinario', workedTarget: 'Lavorato / Obiettivo', lunchDur: 'Durata Pranzo',
+        expectedExit: 'Uscita Prevista', clockIn: 'Entrata', clockOut: 'Uscita', nowSim: 'Ora (Sim)',
+        lunchOut: 'Inizio Pranzo', lunchIn: 'Fine Pranzo', startDay: '▶ Inizia Giornata',
+        btnLunch: '🍽 Pranzo', returnLunch: '↩ Rientra dal Pranzo', endDay: '⏹ Termina Giornata',
+        reopenDay: '🔄 Riapri Giornata', summary: 'Riepilogo',
+        water: '💧 Acqua', stretch: '🧘 Stretching', every: 'ogni',
+        activeTimer: 'Blocco Attivo', idleBlock: 'Inattivo — Avvia il prossimo blocco',
+        pause: '⏸ Pausa', resume: '▶ Riprendi', nextBlock: '⏭ Prossimo Blocco',
+        upNext: 'A Seguire', viewAll: 'Vedi Tutti', skip: 'Salta', upNextQueue: 'Coda Successiva',
+        noUpcoming: 'Nessun altro blocco oggi.', nextPrefix: 'Prossimo',
+        allDone: 'Tutto completato 🎉', inMeetingDnd: 'In Riunione (DND)',
+        going: '✓ Partecipo', hideLocal: '🙈 Nascondi Locale', declineNotify: '✗ Rifiuta e Notifica',
+        workdayLabel: 'Giornata', tabTasks: 'GitLab / GitHub / ClickUp',
+        langLabel: 'Lingua Interfaccia', langChangedTitle: '🌐 Lingua Aggiornata',
+        langChangedBody: 'Interfaccia e suggerimenti IA passati a Italiano.',
+        backupNote: '🔒 Backup Locale Sanificato: token OAuth e chiavi API restano in OS Keychain e non vengono mai esportati.',
+        exportBundle: 'Esporta Pacchetto JSON Versionato (schema v1.0)',
+        exportFull: '⬇ Backup Completo (.json)', exportSettings: '⬇ Solo Impostazioni & Skill',
+        exportTimecard: '⬇ Solo Cartellino', importTitle: 'Importa Backup (.json)',
+        importMode: 'Modalità Importazione', importMerge: 'Unisci ai dati attuali (Sicuro)',
+        importReplace: 'Sostituisci stato attuale', chooseBackup: '📤 Scegli Backup (.json)',
+        loadSample: '🧪 Prova Importazione Demo',
+        kpiWorked: 'Lavorato / Obiettivo', kpiBalance: 'Saldo Giorno', kpiLunch: 'Durata Pranzo',
+        kpiWellness: 'Aderenza Benessere', selectDay: 'Seleziona Giorno', selectMonth: 'Seleziona Mese',
+        totalWorked: 'Totale Lavorato', hourBank: 'Banca Ore', avgWellness: 'Media Benessere',
+        timeDist: 'Distribuzione del Tempo per Categoria', holidayLabel: 'Festività',
+        focus: 'Focus', meetings: 'Riunioni', triage: 'Triage', wellness: 'Benessere'
+      }
+    };
+
+    function t(key) {
+      return (I18N[cfg.locale] && I18N[cfg.locale][key]) || I18N.en[key] || key;
+    }
+
+    function applyStaticI18n() {
+      document.documentElement.lang = cfg.locale;
+      const sel = document.getElementById('langSelect');
+      if (sel) sel.value = cfg.locale;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        el.textContent = t(el.dataset.i18n);
+      });
+      document.getElementById('btnReports').textContent = t('btnReports');
+      document.getElementById('btnSettings').textContent = t('btnSettings');
+      document.getElementById('btnDemoSim').textContent = t('btnDemoSim');
+      document.getElementById('dndBtn').textContent = dnd ? t('dndOn') : t('dndOff');
+      document.getElementById('themeBtn').textContent = document.body.classList.contains('light') ? t('themeDark') : t('themeLight');
+      document.getElementById('rightSearch').placeholder = t('searchPlaceholder');
+      document.getElementById('stTabWorkday').textContent = t('stWorkday');
+      document.getElementById('stTabWellness').textContent = t('stWellness');
+      document.getElementById('stTabHolidays').textContent = t('stHolidays');
+      document.getElementById('stTabDesktop').textContent = t('stDesktop');
+      document.getElementById('stTabBackup').textContent = t('stBackup');
+      document.getElementById('repTabDaily').textContent = t('repDaily');
+      document.getElementById('repTabMonthly').textContent = t('repMonthly');
+      document.getElementById('tabTasks').textContent = t('tabTasks');
+    }
+
+    function setLocale(loc, silent = false) {
+      if (!I18N[loc]) return;
+      cfg.locale = loc;
+      applyStaticI18n();
+      renderTimecard();
+      renderHealth();
+      renderTimeline();
+      renderRight();
+      if (document.getElementById('settingsModal').classList.contains('show')) renderSettingsModal();
+      if (document.getElementById('reportsModal').classList.contains('show')) renderReportsModal();
+      if (!silent) showToast(t('langChangedTitle'), t('langChangedBody'));
+    }
+
+    let secondsLeft = cfg.pomoMin * 60 - 1;
+    let running = true, dnd = false, overtimeActive = false, overtimeLoggedMin = 0;
+    let water = 4, stretch = 2;
+    let currentTab = 'slack', timelineFilter = 'all', taskFilter = 'all', skillSearch = '';
+    let currentSettingsTab = 'workday', currentIntTab = 'calendars';
+
+    let blocks = [
+      { id: 'b1', time: '09:00', title: 'Daily Standup', sub: 'Outlook · Client A (Locked)', type: 'meeting', done: true, rsvp: 'accepted' },
+      { id: 'b2', time: '09:30', title: 'Pomodoro #1 · GitLab !142 Auth Fix', sub: '25m Focus · Linked to GitLab MR', type: 'focus', active: true },
+      { id: 'b3', time: '09:55', title: '💧 Water + 🧘 Stretch', sub: '5m Bundled Micro-Break', type: 'wellness' },
+      { id: 'b4', time: '10:15', title: '☕ Morning Coffee Anchor', sub: '15m · Customizable Wellness Anchor', type: 'wellness' },
+      { id: 'b5', time: '10:30', title: 'Architecture Sync', sub: 'Google Calendar · Personal (RSVP: Pending)', type: 'meeting', rsvp: 'pending' },
+      { id: 'b6', time: '11:30', title: 'Slack FIFO Triage Block', sub: '20m · Answer oldest requests first', type: 'triage' },
+      { id: 'b7', time: '12:00', title: '🍽 Lunch Anchor', sub: '60m · Tolerance ±45m', type: 'wellness' },
+      { id: 'b8', time: '13:30', title: 'Pomodoro #2 · ClickUp CU-88', sub: '25m Focus · Linked to ClickUp', type: 'focus' },
+      { id: 'b9', time: '16:00', title: '🍎 Afternoon Snack Anchor', sub: '15m · Customizable Wellness Anchor', type: 'wellness' }
+    ];
+
+    let holidays = [
+      { date: '2026-12-25', name: 'Natal', scope: 'National', source: 'BrasilAPI' }
+    ];
+
+    let slackQueue = [
+      {
+        id: 1, user: '@maria', wait: '18m ago', channel: '#backend-alerts',
+        text: 'Staging API returning 502 after deploy — can you check?', urgent: true,
+        openReply: false, draft: '',
+        aiOptions: [
+          'Quick ETA: "On it! Wrapping up a 10m block and checking staging logs right after."',
+          'Technical Ack: "Saw the 502 alert — checking the latest GitLab !142 deploy on staging now."',
+          'Clarify: "Is this affecting all endpoints or only /auth? Pulling logs now."'
+        ]
+      },
+      {
+        id: 2, user: '@carlos', wait: '11m ago', channel: 'DM',
+        text: 'Could you review GitLab MR !89 when you have a slot?', urgent: false,
+        openReply: false, draft: '',
+        aiOptions: [
+          'Calendar-Aware ETA: "Sure! I have a free focus block at 13:30 after lunch — I will review !89 then."',
+          'Quick Ack: "Added !89 to my queue for today, will ping you once reviewed."',
+          'Ask Context: "Will do! Any specific migration edge case I should focus on in !89?"'
+        ]
+      }
+    ];
+
+    let tasks = [
+      { idx: 0, source: 'GitLab', account: 'Work GitLab', id: '!142', title: 'Fix OAuth PKCE callback on Windows', due: 'Today', url: 'https://gitlab.com/org/workday-companion/-/merge_requests/142', pipeline: 'passing', clickupRef: 'CU-88', clickupUrl: 'https://app.clickup.com/t/88', editingMap: false },
+      { idx: 1, source: 'GitLab', account: 'Client A Self-Hosted', id: '!89', title: 'Code Review: SQLite migration layer', due: 'Today', url: 'https://git.client-a.internal/core/-/merge_requests/89', pipeline: 'failed', clickupRef: '', clickupUrl: '', editingMap: false },
+      { idx: 2, source: 'GitHub', account: 'Personal GitHub', id: '#214', title: 'feat: Tauri v2 system tray progress ring', due: 'Today', url: 'https://github.com/user/workday-companion/pull/214', pipeline: 'running', clickupRef: 'CU-95', clickupUrl: 'https://app.clickup.com/t/95', editingMap: false },
+      { idx: 3, source: 'ClickUp', account: 'Engineering Space', id: 'CU-88', title: 'Finalize Q2 architecture specs', due: 'Tomorrow', url: 'https://app.clickup.com/t/88', pipeline: null, clickupRef: '', clickupUrl: '', editingMap: false }
+    ];
+
+    let connectedAccounts = [
+      { id: 'g1', provider: 'Google Calendar', label: 'Personal Gmail', url: 'OAuth PKCE', status: 'Synced', tab: 'calendars', ok: true },
+      { id: 'o1', provider: 'Outlook / M365', label: 'Client A Outlook', url: 'OAuth PKCE', status: 'Synced', tab: 'calendars', ok: true },
+      { id: 'ai', provider: 'Ollama (Local AI)', label: 'llama3.2:3b · localhost:11434', url: 'http://localhost:11434', status: 'Online', tab: 'ai', ok: true },
+      { id: 'sl', provider: 'Slack', label: 'Workspace: DevTeam', url: 'devteam.slack.com', status: 'Connected', tab: 'dev', ok: true },
+      { id: 'gl1', provider: 'GitLab', label: 'Work GitLab', url: 'https://gitlab.com', status: 'Connected', tab: 'dev', ok: true },
+      { id: 'gl2', provider: 'GitLab', label: 'Client A Self-Hosted', url: 'https://git.client-a.internal', status: 'Connected', tab: 'dev', ok: true },
+      { id: 'gh1', provider: 'GitHub', label: 'Personal GitHub', url: 'https://github.com', status: 'Connected', tab: 'dev', ok: true },
+      { id: 'cu1', provider: 'ClickUp', label: 'Engineering Space', url: 'https://api.clickup.com', status: 'Connected', tab: 'dev', ok: true }
+    ];
+
+    let aiEndpoint = 'http://localhost:11434', aiModel = 'llama3.2:3b', selectedSkillId = 'slack_drafter';
+    let aiSkills = {
+      rebalancer: { file: 'rebalancer.md', name: 'Timeline Rebalancer', temp: 0.1, prompt: 'You are a calm workday scheduler. When a meeting collides with Lunch or Focus, shift displaced blocks within their tolerance window. Never overlap busy meetings. Return strict JSON only.' },
+      slack_drafter: { file: 'slack-drafter.md', name: 'Slack Reply Drafter', temp: 0.4, prompt: 'You are a concise, polite senior engineer assistant. Cross-reference the Slack thread, my next free calendar slot, and linked GitLab/ClickUp status. Generate 3 short reply options: (1) Quick ETA, (2) Technical Update, (3) Clarify.' },
+      task_triager: { file: 'task-triager.md', name: 'GitLab/GitHub & ClickUp Triager', temp: 0.2, prompt: 'Prioritize GitLab MRs & GitHub PRs with failed CI pipelines or today due dates first, followed by ClickUp urgent tasks. Recommend the single best task for the next Pomodoro block.' },
+      meeting_prep: { file: 'meeting-prep.md', name: 'Pre-Meeting 1-Min Brief', temp: 0.3, prompt: 'Before a calendar meeting starts, summarize any open Slack threads or GitLab/GitHub PRs involving the attendees in 3 bullet points.' }
+    };
+
+    let timecard = {
+      status: 'working', // 'not_started' | 'working' | 'lunch' | 'ended'
+      clockIn: '09:00',
+      lunchOut: '12:00',
+      lunchIn: '13:00',
+      clockOut: '',
+      nowSim: '17:30'
+    };
+
+    function toMin(hhmm) {
+      if (!hhmm || !hhmm.includes(':')) return null;
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    }
+    function fromMin(total) {
+      const clamped = ((Math.round(total) % 1440) + 1440) % 1440;
+      return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+    }
+    function fmtDur(min) {
+      const abs = Math.abs(Math.round(min));
+      const h = Math.floor(abs / 60), m = abs % 60;
+      return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+    }
+    function currentTimeHHMM() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function computeTimecard() {
+      const startM = toMin(cfg.start) ?? 540;
+      const endM = toMin(cfg.end) ?? 1080;
+      const targetWorkMin = Math.max(60, endM - startM - cfg.lunchDuration);
+      const inM = toMin(timecard.clockIn);
+      const loM = toMin(timecard.lunchOut);
+      const liM = toMin(timecard.lunchIn);
+      const refEndM = toMin(timecard.status === 'ended' && timecard.clockOut ? timecard.clockOut : timecard.nowSim);
+
+      let actualLunchMin = 0;
+      if (loM !== null && liM !== null && liM >= loM) actualLunchMin = liM - loM;
+      else if (timecard.status === 'lunch' && loM !== null && refEndM !== null && refEndM >= loM) actualLunchMin = refEndM - loM;
+
+      const lunchDeltaMin = actualLunchMin > 0 ? actualLunchMin - cfg.lunchDuration : 0;
+      const rawSpan = (inM !== null && refEndM !== null && refEndM >= inM) ? (refEndM - inM) : 0;
+      const actualWorkMin = timecard.status === 'not_started' ? 0 : Math.max(0, rawSpan - actualLunchMin);
+      const balanceMin = actualWorkMin - targetWorkMin;
+      const effectiveLunchForExit = Math.max(cfg.lunchDuration, actualLunchMin);
+      const expectedExit = inM !== null ? fromMin(inM + targetWorkMin + effectiveLunchForExit) : cfg.end;
+
+      return { targetWorkMin, actualLunchMin, lunchDeltaMin, actualWorkMin, balanceMin, expectedExit };
+    }
+
+    function punchTimecard(action) {
+      const now = currentTimeHHMM();
+      if (action === 'start') {
+        timecard.status = 'working';
+        timecard.clockIn = timecard.clockIn || now;
+        timecard.nowSim = now;
+        showToast('▶ Workday Started', `Clocked in at ${timecard.clockIn}. Have a focused day!`);
+      } else if (action === 'lunch_out') {
+        timecard.status = 'lunch';
+        timecard.lunchOut = now;
+        timecard.lunchIn = '';
+        timecard.nowSim = now;
+        showToast('🍽 Lunch Started', `Clocked out for lunch at ${now} (allowance: ${cfg.lunchDuration}m).`);
+      } else if (action === 'lunch_in') {
+        timecard.status = 'working';
+        timecard.lunchIn = now;
+        timecard.nowSim = now;
+        const c = computeTimecard();
+        showToast('↩ Back from Lunch', c.lunchDeltaMin > 0 ? `Lunch lasted ${c.actualLunchMin}m (+${c.lunchDeltaMin}m over). Exit shifted to ${c.expectedExit}.` : `Lunch lasted ${c.actualLunchMin}m — right on track!`);
+      } else if (action === 'end') {
+        timecard.status = 'ended';
+        timecard.clockOut = timecard.nowSim || now;
+        renderTimecard();
+        openWindDown();
+        return;
+      } else if (action === 'reopen') {
+        timecard.status = 'working';
+        timecard.clockOut = '';
+        showToast('🔄 Workday Reopened', 'Continuing workday tracking.');
+      }
+      renderTimecard();
+    }
+
+    function applyTimecardScenario(name) {
+      if (name === 'late_lunch') {
+        timecard = { status: 'working', clockIn: '09:00', lunchOut: '12:00', lunchIn: '13:15', clockOut: '', nowSim: '17:30' };
+        showToast('🍽 Scenario: Late Lunch', '75m lunch vs 60m allowance (+15m over). Expected exit shifted to 18:15.');
+      } else if (name === 'overtime') {
+        timecard = { status: 'ended', clockIn: '09:00', lunchOut: '12:00', lunchIn: '13:00', clockOut: '18:45', nowSim: '18:45' };
+        showToast('⚡ Scenario: Overtime Day', 'Worked 8h 45m vs 8h 00m target (+45m overtime credit).');
+      } else if (name === 'deficit') {
+        timecard = { status: 'ended', clockIn: '09:15', lunchOut: '12:00', lunchIn: '13:15', clockOut: '18:00', nowSim: '18:00' };
+        showToast('⚠️ Scenario: Short Day', 'Started late + 75m lunch → -30m owed today.');
+      } else {
+        timecard = { status: 'working', clockIn: '09:00', lunchOut: '12:00', lunchIn: '13:00', clockOut: '', nowSim: '17:30' };
+        showToast('✅ Reset Timecard', 'Back to standard 09:00–18:00 workday.');
+      }
+      renderTimecard();
+    }
+
+    function renderTimecard() {
+      const c = computeTimecard();
+      const tagMap = { not_started: t('tcNotStarted'), working: t('tcWorking'), lunch: t('tcLunch'), ended: t('tcEnded') };
+      document.getElementById('tcStatusTag').textContent = tagMap[timecard.status];
+
+      let balClass = 'bal-ok', balText = t('onTarget');
+      if (c.balanceMin < 0) {
+        balClass = timecard.status === 'ended' ? 'bal-bad' : 'bal-warn';
+        balText = timecard.status === 'ended' ? `${t('owes')} ${fmtDur(c.balanceMin)}` : `⏳ ${fmtDur(c.balanceMin)} ${t('left')}`;
+      } else if (c.balanceMin > 0) {
+        balClass = c.balanceMin > cfg.maxOvertimeMin ? 'bal-bad' : 'bal-warn';
+        balText = `⚡ +${fmtDur(c.balanceMin)} ${t('overtime')}`;
+      }
+
+      const lunchStr = c.actualLunchMin > 0
+        ? (c.lunchDeltaMin > 0 ? `<span style="color:#f59e0b">${c.actualLunchMin}m / ${cfg.lunchDuration}m (+${c.lunchDeltaMin}m)</span>` : `<span style="color:#10b981">${c.actualLunchMin}m / ${cfg.lunchDuration}m ✓</span>`)
+        : `<span style="color:var(--muted)">— / ${cfg.lunchDuration}m</span>`;
+
+      let actionsHtml = '';
+      if (timecard.status === 'not_started') {
+        actionsHtml = `<button class="btn btn-primary" style="flex:1;justify-content:center" onclick="punchTimecard('start')">${t('startDay')}</button>`;
+      } else if (timecard.status === 'lunch') {
+        actionsHtml = `<button class="btn btn-emerald" style="flex:1;justify-content:center" onclick="punchTimecard('lunch_in')">${t('returnLunch')}</button>`;
+      } else if (timecard.status === 'ended') {
+        actionsHtml = `<button class="btn" style="flex:1;justify-content:center" onclick="punchTimecard('reopen')">${t('reopenDay')}</button><button class="btn btn-primary" onclick="openWindDown()">${t('summary')}</button>`;
+      } else {
+        actionsHtml = `${!timecard.lunchOut || !timecard.lunchIn ? `<button class="btn btn-emerald" style="flex:1;justify-content:center" onclick="punchTimecard('lunch_out')">${t('btnLunch')}</button>` : ''}<button class="btn btn-amber" style="flex:1;justify-content:center" onclick="punchTimecard('end')">${t('endDay')}</button>`;
+      }
+
+      document.getElementById('timecardCard').innerHTML = `
+        <div class="balance-badge ${balClass}">
+          <span>${t('dailyBalance')}</span>
+          <span>${balText}</span>
+        </div>
+        <div class="metric-row" style="font-size:12px">
+          <span style="color:var(--muted)">${t('workedTarget')}</span>
+          <strong>${fmtDur(c.actualWorkMin)} / ${fmtDur(c.targetWorkMin)}</strong>
+        </div>
+        <div class="metric-row" style="font-size:12px">
+          <span style="color:var(--muted)">${t('lunchDur')}</span>
+          <strong>${lunchStr}</strong>
+        </div>
+        <div class="metric-row" style="font-size:12px">
+          <span style="color:var(--muted)">${t('expectedExit')}</span>
+          <strong>${c.expectedExit}</strong>
+        </div>
+        <div class="timecard-grid">
+          <div class="field-group"><label class="field-hint">${t('clockIn')}</label><input class="tc-input" type="time" value="${timecard.clockIn}" onchange="timecard.clockIn=this.value;renderTimecard()" /></div>
+          <div class="field-group"><label class="field-hint">${timecard.status==='ended'?t('clockOut'):t('nowSim')}</label><input class="tc-input" type="time" value="${timecard.status==='ended'?timecard.clockOut:timecard.nowSim}" onchange="if(timecard.status==='ended')timecard.clockOut=this.value;else timecard.nowSim=this.value;renderTimecard()" /></div>
+          <div class="field-group"><label class="field-hint">${t('lunchOut')}</label><input class="tc-input" type="time" value="${timecard.lunchOut}" onchange="timecard.lunchOut=this.value;renderTimecard()" /></div>
+          <div class="field-group"><label class="field-hint">${t('lunchIn')}</label><input class="tc-input" type="time" value="${timecard.lunchIn}" onchange="timecard.lunchIn=this.value;renderTimecard()" /></div>
+        </div>
+        <div style="display:flex;gap:6px">${actionsHtml}</div>
+      `;
+    }
+
+    function toggleDemoMenu() { document.getElementById('demoMenu').classList.toggle('show'); }
+    function closeDemoMenu() { document.getElementById('demoMenu').classList.remove('show'); }
+
+    // === DAILY & MONTHLY REPORTS ===
+    let currentReportTab = 'daily';
+    let selectedReportDate = '2026-12-21';
+    let selectedReportMonth = '2026-12';
+
+    const monthlyHistory = {
+      '2026-12': [
+        { date: '2026-12-14', range: '09:00 → 18:05', lunchMin: 60, workedMin: 485, targetMin: 480, pomos: 6, healthPct: 92, holiday: false, activities: [] },
+        { date: '2026-12-15', range: '09:10 → 18:25', lunchMin: 75, workedMin: 480, targetMin: 480, pomos: 5, healthPct: 81, holiday: false, activities: [] },
+        { date: '2026-12-16', range: '08:55 → 18:40', lunchMin: 55, workedMin: 530, targetMin: 480, pomos: 7, healthPct: 88, holiday: false, activities: [] },
+        {
+          date: '2026-12-17', range: '09:05 → 17:40', lunchMin: 65, workedMin: 450, targetMin: 480, pomos: 4, healthPct: 75, holiday: false,
+          split: { focus: 160, meeting: 180, triage: 60, wellness: 50 },
+          activities: [
+            { time: '09:15', title: 'Sprint Planning (Outlook)', cat: 'meeting', status: 'completed' },
+            { time: '10:30', title: 'GitLab !138 OAuth Refresh Fix', cat: 'focus', status: 'completed' },
+            { time: '14:00', title: 'Slack FIFO Triage Batch', cat: 'triage', status: 'completed' },
+            { time: '15:30', title: 'Client B Architecture Call', cat: 'meeting', status: 'completed' }
+          ]
+        },
+        {
+          date: '2026-12-18', range: '09:00 → 18:15', lunchMin: 60, workedMin: 495, targetMin: 480, pomos: 6, healthPct: 95, holiday: false,
+          split: { focus: 230, meeting: 120, triage: 55, wellness: 90 },
+          activities: [
+            { time: '09:00', title: 'Daily Standup (Outlook)', cat: 'meeting', status: 'completed' },
+            { time: '09:30', title: 'ClickUp CU-84 Scheduler Unit Tests', cat: 'focus', status: 'completed' },
+            { time: '11:30', title: 'GitLab !140 CI Pipeline Debug', cat: 'focus', status: 'completed' },
+            { time: '15:00', title: 'Slack Thread Follow-ups', cat: 'triage', status: 'completed' }
+          ]
+        },
+        { date: '2026-12-25', range: '—', lunchMin: 0, workedMin: 0, targetMin: 0, pomos: 0, healthPct: null, holiday: true, holidayName: 'Natal (BrasilAPI)' }
+      ],
+      '2026-11': [
+        { date: '2026-11-24', range: '09:00 → 18:10', lunchMin: 60, workedMin: 490, targetMin: 480, pomos: 6, healthPct: 86, holiday: false },
+        { date: '2026-11-25', range: '09:00 → 17:50', lunchMin: 60, workedMin: 470, targetMin: 480, pomos: 5, healthPct: 79, holiday: false },
+        { date: '2026-11-26', range: '08:50 → 18:30', lunchMin: 55, workedMin: 525, targetMin: 480, pomos: 7, healthPct: 90, holiday: false },
+        { date: '2026-11-27', range: '09:00 → 18:00', lunchMin: 60, workedMin: 480, targetMin: 480, pomos: 6, healthPct: 94, holiday: false }
+      ]
+    };
+
+    function getLiveTodayRecord() {
+      const c = computeTimecard();
+      const wPct = Math.min(100, Math.round((water / Math.max(1, cfg.waterGoalCups)) * 100));
+      const sPct = Math.min(100, Math.round((stretch / Math.max(1, cfg.stretchGoal)) * 100));
+      const healthPct = Math.round((wPct + sPct) / 2);
+      const split = { focus: 0, meeting: 0, triage: 0, wellness: 0 };
+      blocks.forEach(b => {
+        const dur = b.type === 'focus' ? cfg.pomoMin : b.type === 'meeting' ? 45 : b.type === 'triage' ? 20 : (b.id === 'b7' ? cfg.lunchDuration : 10);
+        split[b.type] = (split[b.type] || 0) + dur;
+      });
+      const donePomos = blocks.filter(b => b.type === 'focus' && (b.done || b.active)).length;
+      return {
+        date: '2026-12-21',
+        label: '2026-12-21 (Today · Live)',
+        range: `${timecard.clockIn || '—'} → ${timecard.clockOut || timecard.nowSim || c.expectedExit}`,
+        lunchMin: c.actualLunchMin || 0,
+        lunchDeltaMin: c.lunchDeltaMin,
+        workedMin: c.actualWorkMin,
+        targetMin: c.targetWorkMin,
+        balanceMin: c.balanceMin,
+        pomos: donePomos,
+        healthPct,
+        holiday: false,
+        split,
+        activities: [...blocks].sort((a,b) => a.time.localeCompare(b.time)).map(b => ({
+          time: b.time,
+          title: b.title,
+          cat: b.type,
+          status: b.done ? 'completed' : b.active ? 'active' : 'planned'
+        }))
+      };
+    }
+
+    function getMonthRows(monthKey) {
+      const base = [...(monthlyHistory[monthKey] || [])];
+      if (monthKey === '2026-12') {
+        base.push(getLiveTodayRecord());
+      }
+      return base.sort((a,b) => a.date.localeCompare(b.date));
+    }
+
+    function openReportsModal(tab = 'daily') {
+      currentReportTab = tab;
+      renderReportsModal();
+      document.getElementById('reportsModal').classList.add('show');
+    }
+    function closeReportsModal() { document.getElementById('reportsModal').classList.remove('show'); }
+    function switchReportTab(tab) { currentReportTab = tab; renderReportsModal(); }
+
+    function fmtBalanceShort(min) {
+      if (min === 0) return '0m';
+      return (min > 0 ? '+' : '-') + fmtDur(Math.abs(min));
+    }
+
+    function renderReportsModal() {
+      document.getElementById('repTabDaily').classList.toggle('active', currentReportTab === 'daily');
+      document.getElementById('repTabMonthly').classList.toggle('active', currentReportTab === 'monthly');
+      const body = document.getElementById('reportsBody');
+
+      if (currentReportTab === 'daily') {
+        const live = getLiveTodayRecord();
+        const available = [live, ...monthlyHistory['2026-12'].filter(d => d.activities && d.activities.length)];
+        const rec = available.find(d => d.date === selectedReportDate) || live;
+        const bal = rec.workedMin - rec.targetMin;
+        const lunchDelta = rec.lunchMin > 0 ? rec.lunchMin - cfg.lunchDuration : 0;
+        const balColor = bal === 0 ? '#10b981' : bal > 0 ? '#f59e0b' : '#ef4444';
+        const sp = rec.split || { focus: 0, meeting: 0, triage: 0, wellness: 0 };
+        const totalSp = Math.max(1, sp.focus + sp.meeting + sp.triage + sp.wellness);
+
+        body.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+            <div class="field-group" style="max-width:260px">
+              <label class="field-label">${t('selectDay')}</label>
+              <select class="map-input" onchange="selectedReportDate=this.value;renderReportsModal()">
+                ${available.map(d => `<option value="${d.date}" ${d.date===rec.date?'selected':''}>${d.label || d.date}</option>`).join('')}
+              </select>
+            </div>
+            <div style="text-align:right;font-size:11.5px;color:var(--muted)">
+              ${t('clockIn')} → ${t('clockOut')}: <strong style="color:var(--text)">${rec.range}</strong>
+            </div>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <span class="kpi-label">${t('kpiWorked')}</span>
+              <span class="kpi-val">${fmtDur(rec.workedMin)}</span>
+              <span class="kpi-sub">${fmtDur(rec.targetMin)}</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">${t('kpiBalance')}</span>
+              <span class="kpi-val" style="color:${balColor}">${fmtBalanceShort(bal)}</span>
+              <span class="kpi-sub">${bal === 0 ? t('onTarget') : bal > 0 ? t('overtime') : t('owes')}</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">${t('kpiLunch')}</span>
+              <span class="kpi-val">${rec.lunchMin > 0 ? rec.lunchMin + 'm' : '—'}</span>
+              <span class="kpi-sub">${lunchDelta > 0 ? `⚠️ +${lunchDelta}m` : `${cfg.lunchDuration}m`}</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">${t('kpiWellness')}</span>
+              <span class="kpi-val" style="color:#10b981">${rec.healthPct ?? 0}%</span>
+              <span class="kpi-sub">${rec.pomos} Pomodoros</span>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:5px">${t('timeDist')}</div>
+            <div class="dist-bar">
+              <div style="width:${(sp.focus/totalSp)*100}%;background:var(--focus)"></div>
+              <div style="width:${(sp.meeting/totalSp)*100}%;background:var(--meeting)"></div>
+              <div style="width:${(sp.triage/totalSp)*100}%;background:var(--triage)"></div>
+              <div style="width:${(sp.wellness/totalSp)*100}%;background:var(--wellness)"></div>
+            </div>
+            <div class="dist-legend">
+              <span><i class="type-dot focus"></i>${t('focus')}: ${fmtDur(sp.focus)}</span>
+              <span><i class="type-dot meeting"></i>${t('meetings')}: ${fmtDur(sp.meeting)}</span>
+              <span><i class="type-dot triage"></i>${t('triage')}: ${fmtDur(sp.triage)}</span>
+              <span><i class="type-dot wellness"></i>${t('wellness')}: ${fmtDur(sp.wellness)}</span>
+            </div>
+          </div>
+          <div class="rep-table-wrap">
+            <table class="rep-table">
+              <thead><tr><th>Time</th><th>Activity / Linked Task</th><th>Category</th><th>Status</th></tr></thead>
+              <tbody>
+                ${(rec.activities || []).map(a => `
+                  <tr>
+                    <td>${a.time}</td>
+                    <td>${a.title}</td>
+                    <td><span class="tag">${a.cat.toUpperCase()}</span></td>
+                    <td>${a.status === 'completed' ? '✅ Done' : a.status === 'active' ? '▶ Active' : '⏳ Planned'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else {
+        const rows = getMonthRows(selectedReportMonth);
+        const workRows = rows.filter(r => !r.holiday);
+        const totalWorked = workRows.reduce((s, r) => s + r.workedMin, 0);
+        const totalTarget = workRows.reduce((s, r) => s + r.targetMin, 0);
+        const bank = totalWorked - totalTarget;
+        const totalPomos = workRows.reduce((s, r) => s + r.pomos, 0);
+        const avgHealth = workRows.length ? Math.round(workRows.reduce((s, r) => s + (r.healthPct || 0), 0) / workRows.length) : 0;
+        const bankColor = bank === 0 ? '#10b981' : bank > 0 ? '#f59e0b' : '#ef4444';
+
+        body.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+            <div class="field-group" style="max-width:220px">
+              <label class="field-label">${t('selectMonth')}</label>
+              <select class="map-input" onchange="selectedReportMonth=this.value;renderReportsModal()">
+                <option value="2026-12" ${selectedReportMonth==='2026-12'?'selected':''}>2026-12 (Live)</option>
+                <option value="2026-11" ${selectedReportMonth==='2026-11'?'selected':''}>2026-11</option>
+              </select>
+            </div>
+            <div style="font-size:11.5px;color:var(--muted)">
+              ${workRows.length} d · ${rows.length - workRows.length} ${t('holidayLabel')}
+            </div>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <span class="kpi-label">${t('totalWorked')}</span>
+              <span class="kpi-val">${fmtDur(totalWorked)}</span>
+              <span class="kpi-sub">${fmtDur(totalTarget)}</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">${t('hourBank')}</span>
+              <span class="kpi-val" style="color:${bankColor}">${fmtBalanceShort(bank)}</span>
+              <span class="kpi-sub">${bank === 0 ? t('onTarget') : bank > 0 ? t('overtime') : t('owes')}</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">Pomodoros</span>
+              <span class="kpi-val">${totalPomos}</span>
+              <span class="kpi-sub">${(totalPomos/Math.max(1,workRows.length)).toFixed(1)} / d</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">${t('avgWellness')}</span>
+              <span class="kpi-val" style="color:#10b981">${avgHealth}%</span>
+              <span class="kpi-sub">${t('water')} + ${t('stretch')}</span>
+            </div>
+          </div>
+          <div class="rep-table-wrap">
+            <table class="rep-table">
+              <thead><tr><th>Date</th><th>Clock-In → Out</th><th>Lunch</th><th>Worked</th><th>Balance</th><th>Pomos</th><th>Health</th></tr></thead>
+              <tbody>
+                ${rows.map(r => {
+                  if (r.holiday) {
+                    return `<tr class="holiday-row"><td><strong>${r.date}</strong></td><td colspan="6">🎉 Holiday — ${r.holidayName} (0m target)</td></tr>`;
+                  }
+                  const b = r.workedMin - r.targetMin;
+                  const lDelta = r.lunchMin - cfg.lunchDuration;
+                  const bCol = b === 0 ? '#10b981' : b > 0 ? '#f59e0b' : '#ef4444';
+                  return `
+                    <tr>
+                      <td><strong>${r.date}</strong>${r.date==='2026-12-21'?' <span class="tag">LIVE</span>':''}</td>
+                      <td>${r.range}</td>
+                      <td>${r.lunchMin ? r.lunchMin + 'm' + (lDelta > 0 ? ` <span style="color:#f59e0b">(+${lDelta}m)</span>` : '') : '—'}</td>
+                      <td>${fmtDur(r.workedMin)}</td>
+                      <td style="color:${bCol};font-weight:600">${fmtBalanceShort(b)}</td>
+                      <td>${r.pomos}</td>
+                      <td>${r.healthPct ?? 0}%</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+    }
+
+    function buildReportExportData() {
+      if (currentReportTab === 'daily') {
+        const live = getLiveTodayRecord();
+        const available = [live, ...monthlyHistory['2026-12'].filter(d => d.activities && d.activities.length)];
+        const rec = available.find(d => d.date === selectedReportDate) || live;
+        const csv = [
+          'Date,Time,Activity,Category,Status',
+          ...(rec.activities || []).map(a => `${rec.date},${a.time},"${a.title.replace(/"/g,'""')}",${a.cat},${a.status}`)
+        ].join('\n');
+        const md = [
+          `# Daily Report — ${rec.date}`,
+          `- **Hours**: ${fmtDur(rec.workedMin)} / ${fmtDur(rec.targetMin)} (Balance: ${fmtBalanceShort(rec.workedMin - rec.targetMin)})`,
+          `- **Lunch**: ${rec.lunchMin}m (Allowance: ${cfg.lunchDuration}m)`,
+          `- **Wellness**: ${rec.healthPct}% | **Pomodoros**: ${rec.pomos}`,
+          '',
+          '| Time | Activity | Category | Status |',
+          '|---|---|---|---|',
+          ...(rec.activities || []).map(a => `| ${a.time} | ${a.title} | ${a.cat} | ${a.status} |`)
+        ].join('\n');
+        return { filename: `cadence-report-${rec.date}.csv`, csv, md };
+      } else {
+        const rows = getMonthRows(selectedReportMonth);
+        const csv = [
+          'Date,ClockRange,LunchMin,WorkedMin,TargetMin,BalanceMin,Pomodoros,WellnessPct,Holiday',
+          ...rows.map(r => `${r.date},"${r.range}",${r.lunchMin},${r.workedMin},${r.targetMin},${r.workedMin - r.targetMin},${r.pomos},${r.healthPct ?? ''},${r.holiday ? r.holidayName : ''}`)
+        ].join('\n');
+        const md = [
+          `# Monthly Report — ${selectedReportMonth}`,
+          '',
+          '| Date | Clock-In → Out | Lunch | Worked | Balance | Pomos | Health |',
+          '|---|---|---|---|---|---|---|',
+          ...rows.map(r => r.holiday
+            ? `| ${r.date} | Holiday (${r.holidayName}) | — | 0m | 0m | 0 | — |`
+            : `| ${r.date} | ${r.range} | ${r.lunchMin}m | ${fmtDur(r.workedMin)} | ${fmtBalanceShort(r.workedMin - r.targetMin)} | ${r.pomos} | ${r.healthPct}% |`
+          )
+        ].join('\n');
+        return { filename: `cadence-report-${selectedReportMonth}.csv`, csv, md };
+      }
+    }
+
+    function exportReportCsv() {
+      const { filename, csv } = buildReportExportData();
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+      showToast('⬇ CSV Exported', `Downloaded ${filename}`);
+    }
+
+    function copyReportMarkdown() {
+      const { md } = buildReportExportData();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(md).then(() => {
+          showToast('📋 Markdown Copied', 'Report table copied to clipboard.');
+        }).catch(() => {
+          showToast('📋 Markdown Ready', 'Clipboard blocked in this browser context; use Export CSV.');
+        });
+      } else {
+        showToast('📋 Markdown Ready', 'Clipboard unavailable; use Export CSV.');
+      }
+    }
+
+    // === TIMER & HOTKEYS ===
+    function formatTime(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+    setInterval(() => {
+      if (!running) return;
+      if (secondsLeft > 0) secondsLeft--;
+      const t = formatTime(secondsLeft);
+      document.getElementById('mwClock').textContent = t;
+      const sc = document.getElementById('stripClock');
+      if (sc) sc.textContent = t;
+      document.getElementById('trayText').textContent = dnd ? 'In Meeting (DND)' : `Focus ${t}`;
+    }, 1000);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { closeCalmBreakCard(); closeTrayMenu(); closeDemoMenu(); closeReportsModal(); document.getElementById('upNextPopover').classList.remove('show'); }
+      if (e.ctrlKey && e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'p') toggleTimer();
+        if (k === 'w') toggleWidget();
+        if (k === 'd') toggleDnd();
+        if (k === 'l') logWater();
+      }
+    });
+
+    function toggleTimer() { running = !running; document.getElementById('playBtn').textContent = running ? '⏸' : '▶'; renderUpcoming(); }
+    function snoozeTimer(mins) { secondsLeft += mins * 60; const t = formatTime(secondsLeft); document.getElementById('mwClock').textContent = t; const sc = document.getElementById('stripClock'); if (sc) sc.textContent = t; showToast(`⏱ Snoozed +${mins}m`, 'Added extra focus time without breaking your flow.'); }
+    function toggleWidget() { if (!dnd) document.getElementById('miniWidget').classList.toggle('hidden'); }
+    function toggleUpNextPopover() { if (!dnd) document.getElementById('upNextPopover').classList.toggle('show'); }
+    function toggleTrayMenu() { document.getElementById('trayMenu').classList.toggle('show'); }
+    function closeTrayMenu() { document.getElementById('trayMenu').classList.remove('show'); }
+
+    function getUpcomingBlocks() {
+      const sorted = [...blocks].sort((a,b) => a.time.localeCompare(b.time));
+      const activeIdx = sorted.findIndex(b => b.active);
+      if (activeIdx >= 0) {
+        return sorted.slice(activeIdx + 1).filter(b => !b.done);
+      }
+      return sorted.filter(b => !b.done && !b.active);
+    }
+
+    function advanceTimerBlock() {
+      const upcoming = getUpcomingBlocks();
+      if (!upcoming.length) {
+        showToast('🎉 All Done!', 'No more upcoming blocks left in your timeline today.');
+        return;
+      }
+      const next = upcoming[0];
+      blocks = blocks.map(b => {
+        if (b.active) return { ...b, active: false, done: true };
+        if (b.id === next.id) return { ...b, active: true };
+        return b;
+      });
+      const durations = { focus: cfg.pomoMin * 60, wellness: 5 * 60, triage: 20 * 60, meeting: 30 * 60 };
+      secondsLeft = durations[next.type] || cfg.pomoMin * 60;
+      const t = formatTime(secondsLeft);
+      document.getElementById('mwClock').textContent = t;
+      document.getElementById('mwTask').textContent = `${next.type.toUpperCase()} · ${next.title}`;
+      const colors = { focus: 'var(--focus)', wellness: 'var(--wellness)', meeting: 'var(--meeting)', triage: 'var(--triage)' };
+      const dotColor = colors[next.type] || 'var(--focus)';
+      const mwDot = document.getElementById('mwDot');
+      mwDot.style.background = dotColor;
+      mwDot.style.color = dotColor;
+      renderTimeline();
+      showToast('⏭ Next Block Started', `${next.time} · ${next.title}`);
+    }
+
+    function skipUpcomingBlock(id) {
+      blocks = blocks.map(b => b.id === id ? { ...b, done: true, active: false } : b);
+      renderTimeline();
+      showToast('↪ Block Skipped', 'Removed from upcoming timer queue.');
+    }
+
+    function renderUpcoming() {
+      const active = blocks.find(b => b.active);
+      const upcoming = getUpcomingBlocks();
+      const first = upcoming[0];
+
+      document.getElementById('mwNext').textContent = first
+        ? `${t('nextPrefix')}: ${first.time} · ${first.title}`
+        : `${t('nextPrefix')}: ${t('allDone')}`;
+
+      const strip = document.getElementById('timerStrip');
+      const nextThree = upcoming.slice(0, 3);
+      strip.innerHTML = `
+        <div class="timer-strip-top">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
+            <span class="strip-clock" id="stripClock">${formatTime(secondsLeft)}</span>
+            <div style="min-width:0">
+              <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);font-weight:700">${t('activeTimer')}</div>
+              <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${active ? active.title : t('idleBlock')}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button class="btn" onclick="toggleTimer()">${running ? t('pause') : t('resume')}</button>
+            <button class="btn" onclick="snoozeTimer(5)">+5m</button>
+            <button class="btn btn-primary" onclick="advanceTimerBlock()">${t('nextBlock')}</button>
+          </div>
+        </div>
+        <div class="up-next-list">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:0.06em">
+            <span>${t('upNext')} (${upcoming.length})</span>
+            ${upcoming.length > 3 ? `<span style="cursor:pointer;color:#818cf8" onclick="toggleUpNextPopover()">${t('viewAll')} (${upcoming.length}) ↗</span>` : ''}
+          </div>
+          ${nextThree.length ? nextThree.map(b => `
+            <div class="up-next-row">
+              <div class="up-next-left">
+                <span class="type-dot ${b.type}"></span>
+                <span class="block-time">${b.time}</span>
+                <span class="up-next-title">${b.title}</span>
+              </div>
+              <button class="btn" style="padding:2px 7px;font-size:10.5px" onclick="skipUpcomingBlock('${b.id}')">${t('skip')}</button>
+            </div>
+          `).join('') : `<div style="font-size:11.5px;color:var(--muted)">${t('noUpcoming')}</div>`}
+        </div>
+      `;
+
+      const pop = document.getElementById('upNextPopover');
+      pop.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:12px">${t('upNextQueue')} (${upcoming.length})</strong>
+          <button class="btn" style="padding:2px 7px;font-size:11px" onclick="toggleUpNextPopover()">✕</button>
+        </div>
+        <div class="up-next-pop-list">
+          ${upcoming.length ? upcoming.map(b => `
+            <div class="up-next-row">
+              <div class="up-next-left">
+                <span class="type-dot ${b.type}"></span>
+                <span class="block-time">${b.time}</span>
+                <span class="up-next-title">${b.title}</span>
+              </div>
+              <button class="btn" style="padding:2px 6px;font-size:10px" onclick="skipUpcomingBlock('${b.id}')">${t('skip')}</button>
+            </div>
+          `).join('') : `<div style="font-size:11.5px;color:var(--muted);padding:6px 0">${t('allDone')}</div>`}
+        </div>
+      `;
+    }
+
+    function toggleDnd() {
+      dnd = !dnd;
+      document.getElementById('dndBtn').textContent = dnd ? t('dndOn') : t('dndOff');
+      document.getElementById('miniWidget').classList.toggle('hidden', dnd);
+      document.getElementById('trayRing').style.borderColor = dnd ? 'var(--meeting)' : 'var(--focus)';
+      document.getElementById('trayText').textContent = dnd ? t('inMeetingDnd') : `${t('focus')} ${formatTime(secondsLeft)}`;
+      if (dnd) { hideToast(); closeCalmBreakCard(); document.getElementById('upNextPopover').classList.remove('show'); }
+    }
+
+    function toggleTheme() {
+      const isLight = document.body.classList.toggle('light');
+      document.getElementById('themeBtn').textContent = isLight ? t('themeDark') : t('themeLight');
+    }
+
+    // === HEALTH RENDER & LOGGING ===
+    function renderHealth() {
+      const wMl = water * cfg.waterCupMl;
+      const wGoalMl = cfg.waterGoalCups * cfg.waterCupMl;
+      const wPct = Math.min(100, Math.round((water / cfg.waterGoalCups) * 100));
+      const sPct = Math.min(100, Math.round((stretch / cfg.stretchGoal) * 100));
+      document.getElementById('healthCard').innerHTML = `
+        <div>
+          <div class="metric-row"><span>${t('water')} (${wMl}/${wGoalMl} ml)</span><span>${water} / ${cfg.waterGoalCups}</span></div>
+          <div class="bar-bg"><div class="bar-fill" style="width:${wPct}%"></div></div>
+        </div>
+        <div>
+          <div class="metric-row"><span>${t('stretch')} (${t('every')} ${cfg.stretchIntervalMin}m)</span><span>${stretch} / ${cfg.stretchGoal}</span></div>
+          <div class="bar-bg"><div class="bar-fill" style="width:${sPct}%"></div></div>
+        </div>
+        <div class="metric-row" style="font-size:11.5px;color:var(--muted)">
+          <span>☕ ${cfg.coffeeEnabled ? cfg.coffeeTime : 'Off'} · 🍽 ${cfg.lunchTime} · 🍎 ${cfg.snackEnabled ? cfg.snackTime : 'Off'}</span>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-emerald" style="flex:1;justify-content:center" onclick="logWater()">+ ${t('water')}</button>
+          <button class="btn" style="flex:1;justify-content:center" onclick="logStretch()">+ ${t('stretch')}</button>
+        </div>
+      `;
+      document.getElementById('workdaySummary').textContent =
+        `${t('workdayLabel')} ${cfg.start}–${cfg.end} (${cfg.workdays.join(',')}) · Pomodoro ${cfg.pomoMin}/${cfg.shortBreak}/${cfg.longBreak}m`;
+    }
+
+    function logWater() { water = Math.min(cfg.waterGoalCups + 4, water + 1); renderHealth(); }
+    function logStretch() { stretch = Math.min(cfg.stretchGoal + 4, stretch + 1); renderHealth(); }
+
+    // === NOTIFICATIONS & BREAK OVERLAY ===
+    function showToast(title, body) {
+      if (dnd) return;
+      document.getElementById('toastTitle').textContent = title;
+      document.getElementById('toastBody').textContent = body;
+      document.getElementById('toast').classList.add('show');
+    }
+    function hideToast() { document.getElementById('toast').classList.remove('show'); }
+
+    function openCalmBreakCard() {
+      if (dnd) { showToast('🔕 Suppressed by Auto-DND', 'Tier 3 Calm Break Cards never interrupt active meetings.'); return; }
+      if (!cfg.tier3Overlay) { showToast('ℹ Tier 3 Overlay Disabled', 'Enable it in Settings → Desktop & Shortcuts.'); return; }
+      document.getElementById('calmBreakModal').classList.add('show');
+    }
+    function closeCalmBreakCard() { document.getElementById('calmBreakModal').classList.remove('show'); }
+
+    // === NON-BLOCKING BACKGROUND SYNC SKELETON ===
+    function simulateSync() {
+      const el = document.getElementById('timeline');
+      el.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+      setTimeout(() => {
+        renderTimeline();
+        showToast('🔄 Sync Complete', 'Google, Outlook, GitLab, GitHub & ClickUp refreshed without pausing your timer.');
+      }, 900);
+    }
+
+    // === TIMELINE & CALENDAR ACTIONS ===
+    function aiRebalance() {
+      blocks = blocks.map(b => b.id === 'b7' ? { ...b, time: '12:30', sub: `${cfg.lunchDuration}m · ✨ Shifted by Local AI (Ollama) within ±${cfg.lunchTolerance}m` } : b);
+      blocks.sort((a,b) => a.time.localeCompare(b.time));
+      renderTimeline();
+      showToast('✨ Local AI Rebalanced Timeline', `Moved Lunch Anchor to 12:30 within ±${cfg.lunchTolerance}m tolerance.`);
+    }
+
+    function rsvpMeeting(id, mode) {
+      if (mode === 'accept') {
+        blocks = blocks.map(b => b.id === id ? { ...b, rsvp: 'accepted', sub: 'Google Calendar · RSVP: Going ✓ (Auto-DND armed)' } : b);
+        showToast('✅ RSVP Confirmed', 'Marked Going on Google Calendar. Auto-DND armed.');
+      } else if (mode === 'hide_local') {
+        blocks = blocks.map(b => b.id === id ? { ...b, type: 'focus', title: 'Free Slot (Pomodoro Ready)', sub: 'Hidden locally only — no calendar notification sent', rsvp: null } : b);
+        showToast('🙈 Hidden Locally', 'Removed from timeline without notifying organizer.');
+      } else if (mode === 'decline_sync') {
+        blocks = blocks.map(b => b.id === id ? { ...b, type: 'focus', title: 'Free Slot (Pomodoro Ready)', sub: 'Declined on Google Calendar (organizer notified)', rsvp: null } : b);
+        showToast('📤 Declined on Calendar', 'Sent RSVP Decline and freed slot for Focus.');
+      }
+      renderTimeline();
+    }
+
+    function renderTimeline() {
+      const filters = ['all', 'meeting', 'focus', 'wellness', 'triage'];
+      document.getElementById('timelineFilters').innerHTML = filters.map(f =>
+        `<span class="pill ${timelineFilter===f?'active':''}" onclick="timelineFilter='${f}';renderTimeline()">${f.toUpperCase()}</span>`
+      ).join('');
+      const visible = timelineFilter === 'all' ? blocks : blocks.filter(b => b.type === timelineFilter);
+      document.getElementById('timeline').innerHTML = visible.map(b => `
+        <div class="block ${b.type} ${b.active ? 'active' : ''} ${b.done ? 'done' : ''}">
+          <div class="block-time">${b.time}</div>
+          <div>
+            <div class="block-title">${b.title}</div>
+            <div class="block-sub">${b.sub}</div>
+            ${b.type === 'meeting' && !b.done ? `
+              <div class="card-item-actions" style="margin-top:6px">
+                <button class="btn btn-emerald" onclick="rsvpMeeting('${b.id}','accept')">${t('going')}</button>
+                <button class="btn" onclick="rsvpMeeting('${b.id}','hide_local')">${t('hideLocal')}</button>
+                <button class="btn btn-amber" onclick="rsvpMeeting('${b.id}','decline_sync')">${t('declineNotify')}</button>
+              </div>` : ''}
+          </div>
+          <span class="tag">${b.type.toUpperCase()}</span>
+        </div>
+      `).join('');
+      renderUpcoming();
+    }
+
+    // === GENERAL SETTINGS MODAL (4 TABS) ===
+    function openSettingsModal(tab = 'workday') {
+      currentSettingsTab = tab;
+      renderSettingsModal();
+      document.getElementById('settingsModal').classList.add('show');
+    }
+    function closeSettingsModal() { document.getElementById('settingsModal').classList.remove('show'); }
+    function switchSettingsTab(tab) { currentSettingsTab = tab; renderSettingsModal(); }
+
+    function toggleWorkday(day) {
+      cfg.workdays = cfg.workdays.includes(day) ? cfg.workdays.filter(d => d !== day) : [...cfg.workdays, day];
+      renderSettingsModal();
+    }
+
+    function toggleOvertime() {
+      overtimeActive = !overtimeActive;
+      if (!overtimeActive) overtimeLoggedMin += 30;
+      renderSettingsModal();
+      showToast(overtimeActive ? '⏱ Overtime Started' : '✅ Overtime Logged', overtimeActive ? `Tracking extra time (cap: ${cfg.maxOvertimeMin}m/day).` : `Saved to SQLite (${overtimeLoggedMin}m total today).`);
+    }
+
+    function syncHolidays() {
+      holidays = [
+        { date: '2026-01-01', name: 'Confraternização Universal', scope: 'National', source: 'BrasilAPI' },
+        { date: '2026-04-21', name: 'Tiradentes', scope: 'National', source: 'BrasilAPI' },
+        { date: '2026-05-01', name: 'Dia do Trabalho', scope: 'National', source: 'BrasilAPI' },
+        { date: '2026-09-07', name: 'Independência do Brasil', scope: 'National', source: 'BrasilAPI' },
+        { date: '2026-11-15', name: 'Proclamação da República', scope: 'National', source: 'BrasilAPI' },
+        { date: '2026-12-25', name: 'Natal', scope: 'National', source: 'BrasilAPI' }
+      ];
+      renderSettingsModal();
+      showToast('📥 Holidays Synced', 'Cached 2026 BR national holidays via BrasilAPI.');
+    }
+
+    function addCustomHoliday() {
+      const d = document.getElementById('custHolDate').value;
+      const n = document.getElementById('custHolName').value.trim();
+      const s = document.getElementById('custHolScope').value;
+      if (!d || !n) return;
+      holidays.push({ date: d, name: n, scope: s, source: 'Manual' });
+      holidays.sort((a,b) => a.date.localeCompare(b.date));
+      renderSettingsModal();
+      showToast('📅 Custom Holiday Added', `${d} · ${n} (${s})`);
+    }
+
+    function exportBackup(scope) {
+      const payload = {
+        schema_version: '1.0',
+        app: 'cadence',
+        app_version: '0.1.0-alpha.1',
+        release_channel: 'alpha',
+        scope,
+        exported_at: new Date().toISOString()
+      };
+      if (scope === 'full' || scope === 'settings') {
+        payload.cfg = cfg;
+        payload.holidays = holidays;
+        payload.aiSkills = aiSkills;
+      }
+      if (scope === 'full' || scope === 'timecard') {
+        payload.timecard = timecard;
+        payload.monthlyHistory = monthlyHistory;
+      }
+      const filename = `cadence-${scope}-${new Date().toISOString().slice(0,10)}.json`;
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+      showToast('⬇ Backup Exported', `Downloaded ${filename} (no secrets/tokens included).`);
+    }
+
+    function applyImportedBundle(data, mode = 'merge') {
+      if (!data || typeof data !== 'object') {
+        showToast('❌ Invalid Backup', 'JSON root must be an object.');
+        return;
+      }
+      const recognized = ['cfg', 'holidays', 'aiSkills', 'timecard', 'monthlyHistory'].filter(k => k in data);
+      if (!recognized.length) {
+        showToast('❌ Invalid Backup Schema', 'No recognized sections (cfg, holidays, aiSkills, timecard, monthlyHistory).');
+        return;
+      }
+      if (data.cfg && typeof data.cfg === 'object') {
+        cfg = mode === 'replace' ? { ...data.cfg } : { ...cfg, ...data.cfg };
+      }
+      if (Array.isArray(data.holidays)) {
+        if (mode === 'replace') {
+          holidays = [...data.holidays];
+        } else {
+          const byDate = new Map(holidays.map(h => [h.date, h]));
+          data.holidays.forEach(h => { if (h && h.date) byDate.set(h.date, h); });
+          holidays = [...byDate.values()].sort((a,b) => a.date.localeCompare(b.date));
+        }
+      }
+      if (data.aiSkills && typeof data.aiSkills === 'object') {
+        aiSkills = mode === 'replace' ? { ...data.aiSkills } : { ...aiSkills, ...data.aiSkills };
+      }
+      if (data.timecard && typeof data.timecard === 'object') {
+        timecard = mode === 'replace' ? { ...data.timecard } : { ...timecard, ...data.timecard };
+      }
+      if (data.monthlyHistory && typeof data.monthlyHistory === 'object') {
+        if (mode === 'replace') {
+          Object.keys(monthlyHistory).forEach(k => delete monthlyHistory[k]);
+          Object.assign(monthlyHistory, data.monthlyHistory);
+        } else {
+          Object.entries(data.monthlyHistory).forEach(([month, rows]) => {
+            if (!Array.isArray(rows)) return;
+            const existing = new Map((monthlyHistory[month] || []).map(r => [r.date, r]));
+            rows.forEach(r => { if (r && r.date) existing.set(r.date, r); });
+            monthlyHistory[month] = [...existing.values()].sort((a,b) => a.date.localeCompare(b.date));
+          });
+        }
+      }
+      renderHealth();
+      renderTimecard();
+      renderTimeline();
+      renderSettingsModal();
+      showToast(`✅ Import Complete (${mode})`, `Restored sections: ${recognized.join(', ')}.`);
+    }
+
+    function handleImportFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const mode = document.getElementById('importMode')?.value || 'merge';
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          applyImportedBundle(parsed, mode);
+        } catch (err) {
+          showToast('❌ Invalid JSON File', 'Could not parse backup file.');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function loadSampleImport() {
+      const mode = document.getElementById('importMode')?.value || 'merge';
+      const sample = {
+        schema_version: '1.0',
+        cfg: { waterGoalCups: 10, waterCupMl: 250, coffeeTime: '10:00' },
+        holidays: [{ date: '2026-07-09', name: 'Revolução Constitucionalista', scope: 'State', source: 'Import' }],
+        timecard: { status: 'working', clockIn: '08:45', lunchOut: '12:00', lunchIn: '13:00', clockOut: '', nowSim: '17:30' }
+      };
+      applyImportedBundle(sample, mode);
+    }
+
+    function renderSettingsModal() {
+      ['workday','wellness','holidays','desktop','backup'].forEach(t => {
+        const map = { workday:'stTabWorkday', wellness:'stTabWellness', holidays:'stTabHolidays', desktop:'stTabDesktop', backup:'stTabBackup' };
+        document.getElementById(map[t]).classList.toggle('active', currentSettingsTab === t);
+      });
+      const body = document.getElementById('settingsBody');
+
+      if (currentSettingsTab === 'workday') {
+        const allDays = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+        body.innerHTML = `
+          <div style="display:flex;gap:10px">
+            <div class="field-group"><label class="field-label">Workday Start</label><input class="map-input" id="cfgStart" type="time" value="${cfg.start}" onchange="cfg.start=this.value" /></div>
+            <div class="field-group"><label class="field-label">Workday End</label><input class="map-input" id="cfgEnd" type="time" value="${cfg.end}" onchange="cfg.end=this.value" /></div>
+            <div class="field-group">
+              <label class="field-label">Daily Overtime Cap</label>
+              <select class="map-input" onchange="cfg.maxOvertimeMin=Number(this.value)">
+                <option value="0" ${cfg.maxOvertimeMin===0?'selected':''}>Strict (0m)</option>
+                <option value="60" ${cfg.maxOvertimeMin===60?'selected':''}>Max 1h / day</option>
+                <option value="120" ${cfg.maxOvertimeMin===120?'selected':''}>Max 2h / day</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Active Workdays</label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${allDays.map(d => `<span class="day-pill ${cfg.workdays.includes(d)?'active':''}" onclick="toggleWorkday('${d}')">${d}</span>`).join('')}
+            </div>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:10px">
+            <label class="field-label" style="display:block;margin-bottom:6px">Pomodoro Cadence (Classic Default: 25 / 5 / 15 min)</label>
+            <div style="display:flex;gap:8px">
+              <div class="field-group"><label class="field-hint">Focus (min)</label><input class="map-input" type="number" value="${cfg.pomoMin}" onchange="cfg.pomoMin=Number(this.value)" /></div>
+              <div class="field-group"><label class="field-hint">Short Break (min)</label><input class="map-input" type="number" value="${cfg.shortBreak}" onchange="cfg.shortBreak=Number(this.value)" /></div>
+              <div class="field-group"><label class="field-hint">Long Break (min)</label><input class="map-input" type="number" value="${cfg.longBreak}" onchange="cfg.longBreak=Number(this.value)" /></div>
+              <div class="field-group"><label class="field-hint">Cycles</label><input class="map-input" type="number" value="${cfg.cycles}" onchange="cfg.cycles=Number(this.value)" /></div>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <span>⏱ Overtime Session Status: <strong>${overtimeActive ? 'Active' : 'Inactive'}</strong> (${overtimeLoggedMin}m today)</span>
+            <button class="btn btn-amber" onclick="toggleOvertime()">${overtimeActive ? '⏹ Stop Overtime' : '+ Start Overtime'}</button>
+          </div>
+        `;
+      } else if (currentSettingsTab === 'wellness') {
+        body.innerHTML = `
+          <div style="font-size:11px;color:var(--muted)">Pre-filled with WHO & Ergonomic market defaults (2000 ml water, stretch every 90m). Customize freely to match your routine.</div>
+          <div style="display:flex;gap:8px">
+            <div class="field-group"><label class="field-label">💧 Water Goal (Cups/day)</label><input class="map-input" type="number" value="${cfg.waterGoalCups}" onchange="cfg.waterGoalCups=Number(this.value)" /><span class="field-hint">Default: 8 cups (2000 ml)</span></div>
+            <div class="field-group"><label class="field-label">Cup Size (ml)</label><input class="map-input" type="number" step="50" value="${cfg.waterCupMl}" onchange="cfg.waterCupMl=Number(this.value)" /></div>
+            <div class="field-group"><label class="field-label">🧘 Stretch Goal (x/day)</label><input class="map-input" type="number" value="${cfg.stretchGoal}" onchange="cfg.stretchGoal=Number(this.value)" /></div>
+            <div class="field-group"><label class="field-label">Stretch Every (min)</label><input class="map-input" type="number" step="15" value="${cfg.stretchIntervalMin}" onchange="cfg.stretchIntervalMin=Number(this.value)" /></div>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;gap:8px">
+            <div class="field-group"><label class="field-label">🍽 Lunch Anchor</label><input class="map-input" type="time" value="${cfg.lunchTime}" onchange="cfg.lunchTime=this.value" /></div>
+            <div class="field-group"><label class="field-label">Duration (min)</label><input class="map-input" type="number" value="${cfg.lunchDuration}" onchange="cfg.lunchDuration=Number(this.value)" /></div>
+            <div class="field-group"><label class="field-label">Shift Tolerance (±min)</label><input class="map-input" type="number" value="${cfg.lunchTolerance}" onchange="cfg.lunchTolerance=Number(this.value)" /></div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <div class="field-group"><label class="field-label">☕ Coffee Break Time</label><input class="map-input" type="time" value="${cfg.coffeeTime}" onchange="cfg.coffeeTime=this.value" /></div>
+            <div class="field-group"><label class="field-label">🍎 Afternoon Snack Time</label><input class="map-input" type="time" value="${cfg.snackTime}" onchange="cfg.snackTime=this.value" /></div>
+          </div>
+          <label class="toggle-row">
+            <span>Anti-Fatigue: Bundle Water & Stretch into Pomodoro break boundaries</span>
+            <input type="checkbox" ${cfg.bundleMicroBreaks?'checked':''} onchange="cfg.bundleMicroBreaks=this.checked" />
+          </label>
+        `;
+      } else if (currentSettingsTab === 'holidays') {
+        body.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="color:var(--muted)">Trusted Public Holidays (cached offline in SQLite)</span>
+            <button class="btn btn-emerald" onclick="syncHolidays()">📥 Sync BrasilAPI / Nager.Date</button>
+          </div>
+          <div class="scroll-box">
+            ${holidays.map(h => `<div class="conn-item" style="padding:6px 10px"><span><strong>${h.date}</strong> · ${h.name}</span><span class="tag">${h.scope} · ${h.source}</span></div>`).join('')}
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;gap:6px;align-items:flex-end">
+            <div class="field-group"><label class="field-label">Custom / Municipal Date</label><input class="map-input" id="custHolDate" type="date" value="2026-01-25" /></div>
+            <div class="field-group"><label class="field-label">Holiday Name</label><input class="map-input" id="custHolName" placeholder="e.g. Aniversário da Cidade" /></div>
+            <div class="field-group" style="max-width:110px">
+              <label class="field-label">Scope</label>
+              <select class="map-input" id="custHolScope"><option>Municipal</option><option>State</option><option>Personal</option></select>
+            </div>
+            <button class="btn btn-emerald" onclick="addCustomHoliday()">+ Add</button>
+          </div>
+        `;
+      } else if (currentSettingsTab === 'desktop') {
+        body.innerHTML = `
+          <div class="toggle-row">
+            <span>🌐 ${t('langLabel')}</span>
+            <select class="map-input" style="max-width:170px" onchange="setLocale(this.value)">
+              <option value="pt-BR" ${cfg.locale==='pt-BR'?'selected':''}>🇧🇷 Português (BR)</option>
+              <option value="en" ${cfg.locale==='en'?'selected':''}>🇺🇸 English</option>
+              <option value="es" ${cfg.locale==='es'?'selected':''}>🇪🇸 Español</option>
+              <option value="it" ${cfg.locale==='it'?'selected':''}>🇮🇹 Italiano</option>
+            </select>
+          </div>
+          <label class="toggle-row"><span>🔕 Auto-DND & Hide Mini-Widget during busy calendar meetings</span><input type="checkbox" ${cfg.autoDndMeetings?'checked':''} onchange="cfg.autoDndMeetings=this.checked" /></label>
+          <label class="toggle-row"><span>🧘 Enable Tier 3 Calm Break Card overlay (Lunch / Long Stretch)</span><input type="checkbox" ${cfg.tier3Overlay?'checked':''} onchange="cfg.tier3Overlay=this.checked" /></label>
+          <label class="toggle-row"><span>👻 Low-Visual-Noise: Fade Mini-Widget opacity when not hovered</span><input type="checkbox" ${cfg.widgetFadeIdle?'checked':''} onchange="cfg.widgetFadeIdle=this.checked;document.getElementById('miniWidget').classList.toggle('fade-idle',this.checked)" /></label>
+          <label class="toggle-row"><span>🔔 Play soft chime on Tier 2 actionable notifications</span><input type="checkbox" ${cfg.soundChime?'checked':''} onchange="cfg.soundChime=this.checked" /></label>
+          <div style="border-top:1px solid var(--border);padding-top:8px">
+            <label class="field-label" style="display:block;margin-bottom:6px">Global Keyboard Shortcuts (Live in this prototype!)</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11.5px">
+              <div class="conn-item"><span>Pause / Resume</span><span class="tag">Ctrl+Alt+P</span></div>
+              <div class="conn-item"><span>Toggle Mini-Widget</span><span class="tag">Ctrl+Alt+W</span></div>
+              <div class="conn-item"><span>Meeting-Safe DND</span><span class="tag">Ctrl+Alt+D</span></div>
+              <div class="conn-item"><span>Quick-Log Water</span><span class="tag">Ctrl+Alt+L</span></div>
+            </div>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="balance-badge bal-ok" style="font-size:11.5px">
+            <span>${t('backupNote')}</span>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+            <label class="field-label">${t('exportBundle')}</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-primary" onclick="exportBackup('full')">${t('exportFull')}</button>
+              <button class="btn btn-emerald" onclick="exportBackup('settings')">${t('exportSettings')}</button>
+              <button class="btn" onclick="exportBackup('timecard')">${t('exportTimecard')}</button>
+            </div>
+            <span class="field-hint">workday_settings, holidays, ai_agent_skills, workday_sessions</span>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+            <label class="field-label">${t('importTitle')}</label>
+            <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+              <div class="field-group" style="max-width:240px">
+                <label class="field-hint">${t('importMode')}</label>
+                <select class="map-input" id="importMode">
+                  <option value="merge">${t('importMerge')}</option>
+                  <option value="replace">${t('importReplace')}</option>
+                </select>
+              </div>
+              <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="handleImportFile(event)" />
+              <button class="btn btn-emerald" onclick="document.getElementById('importFileInput').click()">${t('chooseBackup')}</button>
+              <button class="btn" onclick="loadSampleImport()">${t('loadSample')}</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function saveAllSettings() {
+      blocks = blocks.map(b => {
+        if (b.id === 'b4') return { ...b, time: cfg.coffeeTime };
+        if (b.id === 'b7') return { ...b, time: cfg.lunchTime, sub: `${cfg.lunchDuration}m · Tolerance ±${cfg.lunchTolerance}m` };
+        if (b.id === 'b9') return { ...b, time: cfg.snackTime };
+        return b;
+      });
+      blocks.sort((a,b) => a.time.localeCompare(b.time));
+      renderHealth();
+      renderTimecard();
+      renderTimeline();
+      closeSettingsModal();
+      showToast('⚙ Preferences Saved', `Timeline & wellness goals (${cfg.waterGoalCups}x water, ${cfg.stretchGoal}x stretch) updated.`);
+    }
+
+    // === ONBOARDING, NEW EVENT & WIND-DOWN ===
+    function openOnboardingModal() { document.getElementById('onboardingModal').classList.add('show'); }
+    function closeOnboardingModal() { document.getElementById('onboardingModal').classList.remove('show'); }
+    function finishOnboarding() {
+      cfg.start = document.getElementById('obStart').value || cfg.start;
+      cfg.end = document.getElementById('obEnd').value || cfg.end;
+      cfg.lunchTime = document.getElementById('obLunch').value || cfg.lunchTime;
+      closeOnboardingModal();
+      saveAllSettings();
+    }
+
+    function openNewEventModal() { document.getElementById('newEventModal').classList.add('show'); }
+    function closeNewEventModal() { document.getElementById('newEventModal').classList.remove('show'); }
+    function createNewEvent() {
+      const title = document.getElementById('evTitle').value.trim();
+      const time = document.getElementById('evTime').value || '14:30';
+      const type = document.getElementById('evType').value;
+      const target = document.getElementById('evTarget').value;
+      if (!title) return;
+      const label = target === 'local' ? 'Local Only (SQLite)' : target === 'google' ? 'Synced to Google Calendar' : 'Synced to Outlook / M365';
+      blocks.push({ id: 'ev_' + Date.now(), time, title, sub: label, type, rsvp: type === 'meeting' ? 'accepted' : null });
+      blocks.sort((a,b) => a.time.localeCompare(b.time));
+      document.getElementById('evTitle').value = '';
+      closeNewEventModal();
+      renderTimeline();
+      showToast('📅 Event Added', `"${title}" at ${time} (${label})`);
+    }
+
+    function openWindDown() {
+      const c = computeTimecard();
+      document.getElementById('modalTimeRange').textContent = `${timecard.clockIn || '—'} → ${timecard.clockOut || timecard.nowSim || c.expectedExit}`;
+      document.getElementById('modalLunch').textContent = c.actualLunchMin > 0
+        ? `${c.actualLunchMin}m / ${cfg.lunchDuration}m${c.lunchDeltaMin > 0 ? ` (+${c.lunchDeltaMin}m over)` : ' ✓'}`
+        : `— / ${cfg.lunchDuration}m`;
+      document.getElementById('modalWorked').textContent = `${fmtDur(c.actualWorkMin)} / ${fmtDur(c.targetWorkMin)}`;
+      document.getElementById('modalBalance').textContent = c.balanceMin === 0 ? 'On Target (0m)' : c.balanceMin > 0 ? `+${fmtDur(c.balanceMin)} Overtime` : `${fmtDur(c.balanceMin)} Owed`;
+      document.getElementById('modalHealth').textContent = `${water}/${cfg.waterGoalCups} Water · ${stretch}/${cfg.stretchGoal} Stretch`;
+      document.getElementById('modalOvertime').textContent = `${overtimeLoggedMin} min`;
+      document.getElementById('windDownModal').classList.add('show');
+    }
+    function closeWindDown() { document.getElementById('windDownModal').classList.remove('show'); }
+
+    // === INTEGRATIONS & SKILLS ===
+    function renderConnections() {
+      document.getElementById('connList').innerHTML = connectedAccounts.map(c => `
+        <div class="conn-item" style="cursor:pointer" onclick="openIntegrationsModal('${c.tab}')">
+          <span><i class="dot ${c.ok ? 'dot-ok' : 'dot-v2'}"></i>${c.provider}</span>
+          <span class="tag">${c.status}</span>
+        </div>
+      `).join('');
+    }
+    function openIntegrationsModal(tab = 'calendars') { currentIntTab = tab; renderIntModal(); document.getElementById('integrationsModal').classList.add('show'); }
+    function closeIntegrationsModal() { document.getElementById('integrationsModal').classList.remove('show'); }
+    function switchIntTab(tab) { currentIntTab = tab; renderIntModal(); }
+
+    function addCalendarAccount() {
+      const prov = document.getElementById('newCalProv').value;
+      const lbl = document.getElementById('newCalLabel').value.trim();
+      if (!lbl) return;
+      connectedAccounts.unshift({ id: 'c_' + Date.now(), provider: prov, label: lbl, url: 'OAuth PKCE', status: 'Synced', tab: 'calendars', ok: true });
+      renderConnections(); renderIntModal();
+      showToast('🔗 Calendar Connected', `Added ${prov} (${lbl}).`);
+    }
+    function testLocalAi() {
+      aiEndpoint = document.getElementById('aiUrl').value.trim() || aiEndpoint;
+      aiModel = document.getElementById('aiModelSel').value;
+      connectedAccounts = connectedAccounts.map(c => c.id === 'ai' ? { ...c, status: 'Online (42ms)' } : c);
+      renderConnections();
+      showToast('🤖 Local AI Ready', `Connected to ${aiModel} at ${aiEndpoint} (42ms).`);
+    }
+    function selectAiSkill(id) { selectedSkillId = id; renderIntModal(); }
+    function addNewSkill() {
+      const id = 'skill_' + Date.now(), num = Object.keys(aiSkills).length + 1;
+      aiSkills[id] = { file: `custom-skill-${num}.md`, name: `Custom Skill #${num}`, temp: 0.3, prompt: '# Goal\nDescribe this specialized local AI agent...' };
+      selectedSkillId = id; renderIntModal();
+    }
+    function saveAiSkill() {
+      aiSkills[selectedSkillId].name = document.getElementById('skillNameInput').value.trim() || aiSkills[selectedSkillId].name;
+      aiSkills[selectedSkillId].file = document.getElementById('skillFileInput').value.trim() || aiSkills[selectedSkillId].file;
+      aiSkills[selectedSkillId].prompt = document.getElementById('skillPromptBox').value;
+      aiSkills[selectedSkillId].temp = parseFloat(document.getElementById('skillTemp').value) || 0.2;
+      renderIntModal();
+      showToast('🧠 Agent Skill Saved', `Saved "${aiSkills[selectedSkillId].name}" (${aiSkills[selectedSkillId].file}).`);
+    }
+    function addDevAccount() {
+      const prov = document.getElementById('newDevProv').value;
+      const lbl = document.getElementById('newDevLabel').value.trim();
+      const url = document.getElementById('newDevUrl').value.trim() || 'Default Cloud API';
+      if (!lbl) return;
+      connectedAccounts.push({ id: 'd_' + Date.now(), provider: prov, label: lbl, url, status: 'Connected', tab: 'dev', ok: true });
+      renderConnections(); renderIntModal();
+      showToast(`🔗 ${prov} Connected`, `Added "${lbl}" — token stored in OS Keychain.`);
+    }
+
+    function renderIntModal() {
+      document.getElementById('intTabCal').classList.toggle('active', currentIntTab === 'calendars');
+      document.getElementById('intTabAi').classList.toggle('active', currentIntTab === 'ai');
+      document.getElementById('intTabDev').classList.toggle('active', currentIntTab === 'dev');
+      const body = document.getElementById('intModalBody');
+
+      if (currentIntTab === 'calendars') {
+        const cals = connectedAccounts.filter(c => c.tab === 'calendars');
+        body.innerHTML = `
+          <div class="scroll-box">${cals.map(c => `<div class="conn-item"><span><strong>${c.provider}</strong> · ${c.label}</span><span class="tag pipe-ok">${c.status}</span></div>`).join('')}</div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;gap:8px;align-items:flex-end">
+            <div class="field-group"><label class="field-label">Calendar Provider</label><select class="map-input" id="newCalProv"><option>Google Calendar</option><option>Outlook / M365</option><option>ICS Feed URL (Read-Only)</option></select></div>
+            <div class="field-group"><label class="field-label">Account Label</label><input class="map-input" id="newCalLabel" placeholder="e.g. Client B Outlook" /></div>
+            <button class="btn btn-emerald" onclick="addCalendarAccount()">+ Connect</button>
+          </div>
+        `;
+      } else if (currentIntTab === 'ai') {
+        const sk = aiSkills[selectedSkillId];
+        const filtered = Object.entries(aiSkills).filter(([, v]) => v.name.toLowerCase().includes(skillSearch.toLowerCase()) || v.file.toLowerCase().includes(skillSearch.toLowerCase()));
+        body.innerHTML = `
+          <div style="display:flex;gap:8px;align-items:flex-end">
+            <div class="field-group" style="flex:1.4"><label class="field-label">Local LLM Endpoint</label><input class="map-input" id="aiUrl" value="${aiEndpoint}" /></div>
+            <div class="field-group"><label class="field-label">Default Model</label><select class="map-input" id="aiModelSel"><option ${aiModel==='llama3.2:3b'?'selected':''}>llama3.2:3b</option><option ${aiModel==='qwen2.5:3b'?'selected':''}>qwen2.5:3b</option><option ${aiModel==='phi4-mini'?'selected':''}>phi4-mini</option></select></div>
+            <button class="btn btn-primary" onclick="testLocalAi()">Test</button>
+          </div>
+          <div class="skills-split">
+            <div class="skills-sidebar">
+              <div style="padding:6px;border-bottom:1px solid var(--border);display:flex;gap:4px">
+                <input class="map-input" placeholder="Filter skills..." value="${skillSearch}" oninput="skillSearch=this.value;renderIntModal()" />
+                <button class="btn btn-emerald" onclick="addNewSkill()">+</button>
+              </div>
+              <div class="skills-list">${filtered.map(([id, v]) => `<div class="skill-row ${id===selectedSkillId?'active':''}" onclick="selectAiSkill('${id}')"><strong>${v.name}</strong><span style="font-size:10px;color:var(--muted)">${v.file}</span></div>`).join('')}</div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <div style="display:flex;gap:8px">
+                <div class="field-group"><label class="field-label">Skill Name</label><input class="map-input" id="skillNameInput" value="${sk.name}" /></div>
+                <div class="field-group"><label class="field-label">File (~/.cadence/skills/)</label><input class="map-input" id="skillFileInput" value="${sk.file}" /></div>
+                <div class="field-group" style="max-width:70px"><label class="field-label">Temp</label><input class="map-input" id="skillTemp" type="number" step="0.1" min="0" max="1" value="${sk.temp}" /></div>
+              </div>
+              <div class="field-group" style="flex:1"><label class="field-label">System Prompt / Skill Markdown</label><textarea class="reply-input" id="skillPromptBox" style="flex:1;min-height:130px;font-family:Consolas,monospace;font-size:11px">${sk.prompt}</textarea></div>
+              <div style="display:flex;justify-content:flex-end"><button class="btn btn-emerald" onclick="saveAiSkill()">💾 Save Skill</button></div>
+            </div>
+          </div>
+        `;
+      } else {
+        const devs = connectedAccounts.filter(c => c.tab === 'dev');
+        body.innerHTML = `
+          <div class="scroll-box">${devs.map(c => `<div class="conn-item"><span><strong>${c.provider}</strong> · ${c.label} <span style="color:var(--muted)">(${c.url})</span></span><span class="tag pipe-ok">${c.status}</span></div>`).join('')}</div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;gap:8px">
+              <div class="field-group"><label class="field-label">Platform</label><select class="map-input" id="newDevProv"><option>GitLab</option><option>GitHub</option><option>ClickUp</option><option>Slack</option></select></div>
+              <div class="field-group"><label class="field-label">Account / Workspace Label</label><input class="map-input" id="newDevLabel" placeholder="e.g. Client B GitHub" /></div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:flex-end">
+              <div class="field-group"><label class="field-label">Base URL (optional for Self-Hosted)</label><input class="map-input" id="newDevUrl" placeholder="https://gitlab.company.com" /></div>
+              <div class="field-group"><label class="field-label">Personal Access Token (OS Keychain)</label><input class="map-input" type="password" placeholder="glpat-... / ghp_... / pk_..." /></div>
+              <button class="btn btn-emerald" onclick="addDevAccount()">+ Add</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // === RIGHT PANEL (SLACK FIFO & TASKS) ===
+    function switchTab(tab) {
+      currentTab = tab;
+      document.getElementById('tabSlack').classList.toggle('active', tab === 'slack');
+      document.getElementById('tabTasks').classList.toggle('active', tab === 'tasks');
+      renderRight();
+    }
+    function toggleReplyBox(id) { slackQueue = slackQueue.map(i => i.id === id ? { ...i, openReply: !i.openReply } : i); renderRight(); }
+    function pickAiOption(id, text) { const clean = text.replace(/^[^:]+:\s*"|"$/g, ''); slackQueue = slackQueue.map(i => i.id === id ? { ...i, draft: clean } : i); renderRight(); }
+    function updateDraft(id, val) { const item = slackQueue.find(i => i.id === id); if (item) item.draft = val; }
+    function sendSlackReply(id) { const item = slackQueue.find(i => i.id === id); if (!item || !item.draft.trim()) return; showToast(`✅ Sent to Slack (${item.user})`, `"${item.draft.trim()}"`); resolveSlack(id); }
+    function resolveSlack(id) { slackQueue = slackQueue.filter(i => i.id !== id); document.getElementById('tabSlack').textContent = `Slack FIFO (${slackQueue.length})`; renderRight(); }
+    function bindTask(source, id, title) { document.getElementById('mwTask').textContent = `Focus · ${source} ${id} ${title}`; blocks[1].title = `Pomodoro #1 · ${source} ${id} ${title}`; renderTimeline(); showToast('🎯 Bound to Active Pomodoro', `${source} ${id} linked to current focus block.`); }
+    function toggleMapEditor(idx) { tasks[idx].editingMap = !tasks[idx].editingMap; renderRight(); }
+    function saveTaskMap(idx) { const v = document.getElementById(`mapRef-${idx}`).value.trim(); if (!v) return; tasks[idx].clickupRef = v; tasks[idx].clickupUrl = `https://app.clickup.com/t/${v.replace(/[^a-zA-Z0-9]/g,'')}`; tasks[idx].editingMap = false; renderRight(); showToast('🔗 ClickUp Linked', `Mapped ${tasks[idx].id} → ${v}`); }
+    function autoMapClickUp() { tasks = tasks.map(t => (t.source !== 'ClickUp' && !t.clickupRef) ? { ...t, clickupRef: 'CU-91', clickupUrl: 'https://app.clickup.com/t/91' } : t); renderRight(); showToast('🔄 Auto-Mapping Complete', 'Matched GitLab MR !89 → ClickUp CU-91.'); }
+    function pipelineBadge(s) { return s === 'passing' ? '<span class="tag pipe-ok">✅ Passing</span>' : s === 'failed' ? '<span class="tag pipe-fail">❌ Failed</span>' : s === 'running' ? '<span class="tag pipe-run">⏳ Running</span>' : ''; }
+
+    function renderRight() {
+      const el = document.getElementById('rightContent');
+      const q = (document.getElementById('rightSearch')?.value || '').toLowerCase();
+      if (currentTab === 'slack') {
+        const list = slackQueue.filter(i => i.user.toLowerCase().includes(q) || i.text.toLowerCase().includes(q));
+        if (!list.length) { el.innerHTML = '<div style="color:var(--muted);font-size:12px">🎉 FIFO queue clear!</div>'; return; }
+        el.innerHTML = list.map((item, idx) => `
+          <div class="card-item">
+            <div class="card-item-head"><span>#${idx+1} ${item.user} <span style="color:var(--muted);font-weight:400">· ${item.channel}</span></span><span class="tag">${item.wait}</span></div>
+            <div class="card-item-meta">${item.urgent ? '⚠️ Local AI: Possible blocker · ' : ''}${item.text}</div>
+            <div class="card-item-actions">
+              <button class="btn btn-primary" onclick="toggleReplyBox(${item.id})">✨ Reply / AI Options</button>
+              <button class="btn btn-emerald" onclick="resolveSlack(${item.id})">Mark Done ✓</button>
+            </div>
+            ${item.openReply ? `
+              <div class="reply-box">
+                <div style="font-size:11px;color:#818cf8;font-weight:600">✨ Local AI Context Suggestions:</div>
+                ${item.aiOptions.map(opt => `<button class="ai-option" onclick="pickAiOption(${item.id}, '${opt.replace(/'/g,"\\'")}')">${opt}</button>`).join('')}
+                <textarea class="reply-input" placeholder="Reply to ${item.user}..." oninput="updateDraft(${item.id}, this.value)">${item.draft}</textarea>
+                <div class="card-item-actions">
+                  <button class="btn btn-primary" onclick="sendSlackReply(${item.id})">Send to Slack ↵</button>
+                  <button class="btn" onclick="toggleReplyBox(${item.id})">Cancel</button>
+                </div>
+              </div>` : ''}
+          </div>
+        `).join('');
+      } else {
+        const list = tasks.filter(t => {
+          const m = t.title.toLowerCase().includes(q) || t.id.toLowerCase().includes(q) || (t.account||'').toLowerCase().includes(q);
+          if (!m) return false;
+          if (taskFilter === 'failed') return t.pipeline === 'failed';
+          if (taskFilter !== 'all') return t.source.toLowerCase() === taskFilter;
+          return true;
+        });
+        el.innerHTML = `
+          <div class="filter-bar">
+            ${['all','gitlab','github','clickup','failed'].map(f => `<span class="pill ${taskFilter===f?'active':''}" onclick="taskFilter='${f}';renderRight()">${f==='failed'?'❌ Failed CI':f.toUpperCase()}</span>`).join('')}
+            <button class="btn" style="margin-left:auto" onclick="autoMapClickUp()">🔄 Auto-Map</button>
+          </div>
+        ` + list.map(t => `
+          <div class="card-item">
+            <div class="card-item-head">
+              <span>[${t.source}] <a class="ext-link" href="${t.url}" target="_blank" rel="noopener">${t.id} ↗</a></span>
+              ${t.pipeline ? pipelineBadge(t.pipeline) : `<span class="tag">Due: ${t.due}</span>`}
+            </div>
+            <div class="card-item-meta">${t.title}<br/><span style="font-size:10px;opacity:0.75">Account: ${t.account}</span></div>
+            ${t.source !== 'ClickUp' ? `
+              <div style="font-size:11px;margin-bottom:8px;color:var(--muted)">
+                ClickUp Ref: ${t.clickupRef ? `<a class="ext-link" href="${t.clickupUrl}" target="_blank" rel="noopener">🔗 ${t.clickupRef} ↗</a>` : '<span style="color:var(--meeting)">Not mapped</span>'}
+              </div>` : ''}
+            <div class="card-item-actions">
+              <button class="btn btn-primary" onclick="bindTask('${t.source}','${t.id}','${t.title}')">Bind to Pomodoro</button>
+              ${t.source !== 'ClickUp' ? `<button class="btn" onclick="toggleMapEditor(${t.idx})">🔗 ${t.clickupRef ? 'Edit Link' : 'Add ClickUp Ref'}</button>` : ''}
+            </div>
+            ${t.editingMap ? `<div class="map-row"><input class="map-input" id="mapRef-${t.idx}" placeholder="e.g. CU-91" value="${t.clickupRef}" /><button class="btn btn-emerald" onclick="saveTaskMap(${t.idx})">Save</button></div>` : ''}
+          </div>
+        `).join('');
+      }
+    }
+
+    // Init
+    applyStaticI18n();
+    renderTimecard();
+    renderHealth();
+    renderConnections();
+    renderTimeline();
+    renderRight();
+  </script>
+</body>
+</html>

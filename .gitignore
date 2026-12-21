@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+dist/
+dist-ssr/
+
+# Rust / Tauri build artifacts
+src-tauri/target/
+
+# Local SQLite databases & journals
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Secrets, keys, and local environment files
+.env
+.env.*
+*.pem
+*.key
+tauri.key
+*.pfx
+*.p12
+
+# Personal exports & backups
+cadence-*.json
+cadence-report-*.csv
+cadence.db.bak.*
+
+# Test & coverage artifacts
+playwright-report/
+test-results/
+coverage/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
