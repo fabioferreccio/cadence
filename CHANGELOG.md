@@ -3,6 +3,20 @@
 All notable changes to **Cadence** (`com.ferreccio.cadence`) are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.3.0-beta.1] - 2026-12-21
+
+### Breaking Changes
+- None.
+
+### Features
+- Milestone update (summarize delivered features here).
+
+### Fixes
+- None.
+
+### Performance
+- None.
+
 ## [0.2.0] - 2026-12-21
 
 ### Breaking Changes
