@@ -1,8 +1,9 @@
 [package]
 name = "cadence"
 version = "0.3.0"
-description = "Local-first cross-platform workday companion with Pomodoro, wellness breaks, timecard, and read-only calendars."
-authors = ["Ferreccio"]
+license = "MIT"
+description = "Local-first cross-platform workday companion with Pomodoro, wellness breaks, timecard, calendars, and dev demand hub."
+authors = ["Fábio Ferreccio"]
 edition = "2021"
 rust-version = "1.78"
 
