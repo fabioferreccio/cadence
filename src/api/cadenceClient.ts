@@ -107,6 +107,7 @@ export interface Account {
   auth_status: AccountAuthStatus;
   is_enabled: boolean;
   last_synced_at: string | null;
+  write_enabled?: boolean;
 }
 
 export interface CalendarSlot {
@@ -310,6 +311,110 @@ export interface ReportExportPayload {
   content: string;
 }
 
+export type TaskProviderKind = 'gitlab' | 'github' | 'clickup';
+export type TaskType = 'issue' | 'merge_request' | 'pull_request' | 'task';
+export type PipelineStatus = 'passing' | 'failed' | 'running' | 'pending';
+export type TaskStatus = 'open' | 'in_progress' | 'done';
+export type DemandUrgency = 'normal' | 'urgent_suggested';
+export type DemandStatus = 'queued' | 'in_progress' | 'done' | 'deferred';
+export type PatProviderKind = 'slack' | 'gitlab' | 'github' | 'clickup';
+
+export interface ConnectPatInput {
+  provider: PatProviderKind;
+  label: string;
+  base_url: string | null;
+  token: string;
+}
+
+export interface ExternalCalendarEventDraft {
+  account_id: string;
+  workday_date: string;
+  title: string;
+  start_time: string;
+  duration_min: number;
+}
+
+export interface RsvpCalendarInput {
+  slot_id: string;
+  rsvp: 'accepted' | 'declined' | 'tentative';
+  notify_organizer: boolean;
+}
+
+export interface RsvpResult {
+  slot_id: string;
+  rsvp_status: RsvpStatus;
+  notified_organizer: boolean;
+  external_synced: boolean;
+}
+
+export interface TaskItem {
+  id: string;
+  account_id: string;
+  provider: TaskProviderKind;
+  external_id: string;
+  task_type: TaskType;
+  title: string;
+  url: string;
+  pipeline_status: PipelineStatus | null;
+  priority: string | null;
+  due_at: string | null;
+  status: TaskStatus;
+  synced_at: string;
+  correlated_task_ids: string[];
+}
+
+export interface TaskCorrelation {
+  source_task_id: string;
+  target_task_id: string;
+  correlation_source: 'auto' | 'manual';
+  confidence: number | null;
+  created_at: string;
+}
+
+export interface TaskTriageItem {
+  task_id: string;
+  rank: number;
+  reason: string;
+}
+
+export interface TaskTriageResult {
+  source: 'local_ai' | 'deterministic_fallback';
+  ranked: TaskTriageItem[];
+}
+
+export interface DemandItem {
+  id: string;
+  account_id: string;
+  external_id: string;
+  channel_id: string | null;
+  thread_ts: string | null;
+  requester: string;
+  channel_label: string | null;
+  raw_preview: string;
+  ai_summary: string | null;
+  urgency_flag: DemandUrgency;
+  received_at: string;
+  status: DemandStatus;
+  resolved_at: string | null;
+}
+
+export interface DemandReplyOption {
+  tone: string;
+  text: string;
+}
+
+export interface DemandReplyDrafts {
+  demand_id: string;
+  source: 'local_ai' | 'deterministic_fallback';
+  options: DemandReplyOption[];
+}
+
+export interface DeliveryResult {
+  demand_id: string;
+  delivered: boolean;
+  message_ts: string | null;
+}
+
 export interface BackupImportResult {
   mode: ImportMode;
   restored_sections: string[];
@@ -428,6 +533,22 @@ export interface CadenceClient {
   saveAiSkill(skill: AiAgentSkill): Promise<AiAgentSkill>;
   deleteAiSkill(id: string): Promise<void>;
   rebalanceDay(workdayDate: string): Promise<RebalanceResult>;
+  connectPatAccount(input: ConnectPatInput): Promise<Account>;
+  setAccountWriteEnabled(accountId: string, enabled: boolean): Promise<Account>;
+  createExternalEvent(draft: ExternalCalendarEventDraft): Promise<CalendarSlot>;
+  respondToCalendarEvent(input: RsvpCalendarInput): Promise<RsvpResult>;
+  syncDemands(): Promise<DemandItem[]>;
+  listDemandQueue(includeDone?: boolean): Promise<DemandItem[]>;
+  draftDemandReplies(demandId: string): Promise<DemandReplyDrafts>;
+  sendDemandReply(demandId: string, text: string): Promise<DeliveryResult>;
+  updateDemandStatus(demandId: string, status: DemandStatus): Promise<DemandItem>;
+  syncTasks(): Promise<TaskItem[]>;
+  listTasks(): Promise<TaskItem[]>;
+  autoCorrelateTasks(): Promise<TaskCorrelation[]>;
+  linkTaskCorrelation(sourceTaskId: string, targetTaskId: string): Promise<TaskCorrelation>;
+  unlinkTaskCorrelation(sourceTaskId: string, targetTaskId: string): Promise<void>;
+  bindTaskToBlock(blockId: string, taskId: string | null): Promise<ScheduleBlock[]>;
+  triageTasksAi(): Promise<TaskTriageResult>;
   onEvent<K extends CadenceEventName>(
     eventName: K,
     handler: (payload: CadenceEventMap[K]) => void,
@@ -490,6 +611,30 @@ export function createTauriCadenceClient(): CadenceClient {
     saveAiSkill: (skill) => invoke<AiAgentSkill>('save_ai_skill', { skill }),
     deleteAiSkill: (id) => invoke<void>('delete_ai_skill', { id }),
     rebalanceDay: (workdayDate) => invoke<RebalanceResult>('rebalance_day', { workdayDate }),
+    connectPatAccount: (input) => invoke<Account>('connect_pat_account', { input }),
+    setAccountWriteEnabled: (accountId, enabled) =>
+      invoke<Account>('set_account_write_enabled', { accountId, enabled }),
+    createExternalEvent: (draft) => invoke<CalendarSlot>('create_external_event', { draft }),
+    respondToCalendarEvent: (input) => invoke<RsvpResult>('respond_to_calendar_event', { input }),
+    syncDemands: () => invoke<DemandItem[]>('sync_demands'),
+    listDemandQueue: (includeDone = false) =>
+      invoke<DemandItem[]>('list_demand_queue', { includeDone }),
+    draftDemandReplies: (demandId) =>
+      invoke<DemandReplyDrafts>('draft_demand_replies', { demandId }),
+    sendDemandReply: (demandId, text) =>
+      invoke<DeliveryResult>('send_demand_reply', { demandId, text }),
+    updateDemandStatus: (demandId, status) =>
+      invoke<DemandItem>('update_demand_status', { demandId, status }),
+    syncTasks: () => invoke<TaskItem[]>('sync_tasks'),
+    listTasks: () => invoke<TaskItem[]>('list_tasks'),
+    autoCorrelateTasks: () => invoke<TaskCorrelation[]>('auto_correlate_tasks'),
+    linkTaskCorrelation: (sourceTaskId, targetTaskId) =>
+      invoke<TaskCorrelation>('link_task_correlation', { sourceTaskId, targetTaskId }),
+    unlinkTaskCorrelation: (sourceTaskId, targetTaskId) =>
+      invoke<void>('unlink_task_correlation', { sourceTaskId, targetTaskId }),
+    bindTaskToBlock: (blockId, taskId) =>
+      invoke<ScheduleBlock[]>('bind_task_to_block', { blockId, taskId }),
+    triageTasksAi: () => invoke<TaskTriageResult>('triage_tasks_ai'),
     onEvent: (eventName, handler) =>
       listen<CadenceEventMap[typeof eventName]>(eventName, (event) => {
         handler(event.payload);
@@ -922,6 +1067,97 @@ export function createInMemoryCadenceClient(
       updated_at: `${workdayDate}T08:00:00Z`,
     },
   ];
+
+  const inMemoryDemands: DemandItem[] = [
+    {
+      id: 'dem-1',
+      account_id: 'acc-slack-demo',
+      external_id: '1700000001.000100',
+      channel_id: 'C-ALERTS',
+      thread_ts: '1700000001.000100',
+      requester: '@maria',
+      channel_label: '#backend-alerts',
+      raw_preview: 'Staging API returning 502 after deploy — can you check?',
+      ai_summary: 'Possible staging outage',
+      urgency_flag: 'urgent_suggested',
+      received_at: `${workdayDate}T09:10:00Z`,
+      status: 'queued',
+      resolved_at: null,
+    },
+    {
+      id: 'dem-2',
+      account_id: 'acc-slack-demo',
+      external_id: '1700000002.000100',
+      channel_id: 'D-CARLOS',
+      thread_ts: '1700000002.000100',
+      requester: '@carlos',
+      channel_label: 'DM',
+      raw_preview: 'Could you review GitLab MR !142 when you have a slot?',
+      ai_summary: 'MR review request',
+      urgency_flag: 'normal',
+      received_at: `${workdayDate}T09:22:00Z`,
+      status: 'queued',
+      resolved_at: null,
+    },
+  ];
+
+  const inMemoryTasks: TaskItem[] = [
+    {
+      id: 'task-gl-142',
+      account_id: 'acc-gl-demo',
+      provider: 'gitlab',
+      external_id: '!142',
+      task_type: 'merge_request',
+      title: 'Fix OAuth PKCE callback on Windows (CU-88)',
+      url: 'https://gitlab.example.com/org/cadence/-/merge_requests/142',
+      pipeline_status: 'passing',
+      priority: 'high',
+      due_at: `${workdayDate}T18:00:00Z`,
+      status: 'open',
+      synced_at: `${workdayDate}T09:00:00Z`,
+      correlated_task_ids: [],
+    },
+    {
+      id: 'task-gh-89',
+      account_id: 'acc-gh-demo',
+      provider: 'github',
+      external_id: '#89',
+      task_type: 'pull_request',
+      title: 'Harden SQLite WAL migration backup',
+      url: 'https://github.com/example/cadence/pull/89',
+      pipeline_status: 'failed',
+      priority: 'urgent',
+      due_at: `${workdayDate}T16:00:00Z`,
+      status: 'open',
+      synced_at: `${workdayDate}T09:00:00Z`,
+      correlated_task_ids: [],
+    },
+    {
+      id: 'task-cu-88',
+      account_id: 'acc-cu-demo',
+      provider: 'clickup',
+      external_id: 'CU-88',
+      task_type: 'task',
+      title: 'Ship OAuth PKCE desktop flow',
+      url: 'https://app.clickup.com/t/88',
+      pipeline_status: null,
+      priority: 'high',
+      due_at: `${workdayDate}T18:00:00Z`,
+      status: 'in_progress',
+      synced_at: `${workdayDate}T09:00:00Z`,
+      correlated_task_ids: [],
+    },
+  ];
+
+  let inMemoryCorrelations: TaskCorrelation[] = [];
+
+  const withCorrelations = (): TaskItem[] =>
+    inMemoryTasks.map((t) => ({
+      ...t,
+      correlated_task_ids: inMemoryCorrelations
+        .filter((c) => c.source_task_id === t.id || c.target_task_id === t.id)
+        .map((c) => (c.source_task_id === t.id ? c.target_task_id : c.source_task_id)),
+    }));
 
   const syncTodayHolidayFlag = () => {
     const match = holidays.find(
@@ -1663,6 +1899,214 @@ export function createInMemoryCadenceClient(
         rationale: 'Rebalanced deterministically around busy meetings within anchor tolerance windows.',
         blocks: structuredClone(state.blocks),
       };
+    },
+    async connectPatAccount(input) {
+      if (!input.token.trim()) {
+        throw new Error('Personal access token is required');
+      }
+      const acc: Account = {
+        id: `acc-${input.provider}-${Date.now()}`,
+        provider: input.provider,
+        label: input.label,
+        base_url: input.base_url,
+        auth_status: 'connected',
+        is_enabled: true,
+        last_synced_at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+        write_enabled: false,
+      };
+      state.accounts.push(acc);
+      emit('cadence://sync-status', { account_id: acc.id, status: 'ok', message: null });
+      return structuredClone(acc);
+    },
+    async setAccountWriteEnabled(accountId, enabled) {
+      const acc = state.accounts.find((a) => a.id === accountId);
+      if (!acc) throw new Error(`Account not found: ${accountId}`);
+      acc.write_enabled = enabled;
+      return structuredClone(acc);
+    },
+    async createExternalEvent(draft) {
+      const acc = state.accounts.find((a) => a.id === draft.account_id);
+      if (!acc) throw new Error(`Account not found: ${draft.account_id}`);
+      if (!acc.write_enabled) {
+        throw new Error('External calendar writes are disabled for this account (opt-in required)');
+      }
+      const startMin = parseHhMm(draft.start_time);
+      const endMin = startMin + Math.max(5, draft.duration_min);
+      const slot: CalendarSlot = {
+        id: `ext-slot-${Date.now()}`,
+        account_id: acc.id,
+        external_id: `ext-${Date.now()}`,
+        title: draft.title,
+        start_at: utcIsoForTime(draft.workday_date, startMin),
+        end_at: utcIsoForTime(draft.workday_date, endMin),
+        status: 'busy',
+        rsvp_status: 'accepted',
+        hidden_locally: false,
+      };
+      state.calendar_slots.push(slot);
+      recomputeBlocks();
+      emit('cadence://schedule-updated', { workday_date: state.workday_date });
+      return structuredClone(slot);
+    },
+    async respondToCalendarEvent(input) {
+      const slot = state.calendar_slots.find((s) => s.id === input.slot_id);
+      if (!slot) throw new Error(`Calendar slot not found: ${input.slot_id}`);
+      const acc = state.accounts.find((a) => a.id === slot.account_id);
+      if (input.notify_organizer && !acc?.write_enabled) {
+        throw new Error('External RSVP requires opt-in calendar write scope on this account');
+      }
+      slot.rsvp_status = input.rsvp;
+      if (input.rsvp === 'declined') {
+        slot.hidden_locally = true;
+      }
+      recomputeBlocks();
+      emit('cadence://schedule-updated', { workday_date: state.workday_date });
+      return {
+        slot_id: slot.id,
+        rsvp_status: slot.rsvp_status,
+        notified_organizer: input.notify_organizer,
+        external_synced: Boolean(input.notify_organizer && acc?.write_enabled),
+      };
+    },
+    async syncDemands() {
+      return structuredClone(inMemoryDemands.filter((d) => d.status !== 'done'));
+    },
+    async listDemandQueue(includeDone = false) {
+      const list = includeDone
+        ? inMemoryDemands
+        : inMemoryDemands.filter((d) => d.status !== 'done');
+      return structuredClone([...list].sort((a, b) => a.received_at.localeCompare(b.received_at)));
+    },
+    async draftDemandReplies(demandId) {
+      const item = inMemoryDemands.find((d) => d.id === demandId);
+      if (!item) throw new Error(`Demand item not found: ${demandId}`);
+      return {
+        demand_id: demandId,
+        source: 'deterministic_fallback',
+        options: [
+          {
+            tone: 'Quick ETA',
+            text: `Hi ${item.requester}, wrapping up my current focus block and will look into this right after.`,
+          },
+          {
+            tone: 'Technical Update',
+            text: `Saw your message in ${item.channel_label ?? 'thread'} — checking the linked task status and will follow up shortly.`,
+          },
+          {
+            tone: 'Clarify',
+            text: `Could you share any extra context or reproduction details so I can prioritize this in my next triage slot?`,
+          },
+        ],
+      };
+    },
+    async sendDemandReply(demandId, text) {
+      if (!text.trim()) throw new Error('Reply text cannot be empty');
+      const item = inMemoryDemands.find((d) => d.id === demandId);
+      if (!item) throw new Error(`Demand item not found: ${demandId}`);
+      item.status = 'done';
+      item.resolved_at = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+      return {
+        demand_id: demandId,
+        delivered: true,
+        message_ts: `${Math.floor(Date.now() / 1000)}.000100`,
+      };
+    },
+    async updateDemandStatus(demandId, status) {
+      const item = inMemoryDemands.find((d) => d.id === demandId);
+      if (!item) throw new Error(`Demand item not found: ${demandId}`);
+      item.status = status;
+      item.resolved_at = status === 'done' ? new Date().toISOString().replace(/\.\d+Z$/, 'Z') : null;
+      return structuredClone(item);
+    },
+    async syncTasks() {
+      return structuredClone(withCorrelations());
+    },
+    async listTasks() {
+      return structuredClone(withCorrelations());
+    },
+    async autoCorrelateTasks() {
+      const cuTasks = inMemoryTasks.filter((t) => t.provider === 'clickup');
+      for (const dev of inMemoryTasks.filter((t) => t.provider !== 'clickup')) {
+        for (const cu of cuTasks) {
+          if (
+            dev.title.toUpperCase().includes(cu.external_id.toUpperCase()) &&
+            !inMemoryCorrelations.some(
+              (c) => c.source_task_id === dev.id && c.target_task_id === cu.id,
+            )
+          ) {
+            inMemoryCorrelations.push({
+              source_task_id: dev.id,
+              target_task_id: cu.id,
+              correlation_source: 'auto',
+              confidence: 0.95,
+              created_at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+            });
+          }
+        }
+      }
+      return structuredClone(inMemoryCorrelations);
+    },
+    async linkTaskCorrelation(sourceTaskId, targetTaskId) {
+      if (sourceTaskId === targetTaskId) {
+        throw new Error('Cannot correlate a task with itself');
+      }
+      const corr: TaskCorrelation = {
+        source_task_id: sourceTaskId,
+        target_task_id: targetTaskId,
+        correlation_source: 'manual',
+        confidence: 1.0,
+        created_at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+      };
+      inMemoryCorrelations = [
+        ...inMemoryCorrelations.filter(
+          (c) => !(c.source_task_id === sourceTaskId && c.target_task_id === targetTaskId),
+        ),
+        corr,
+      ];
+      return structuredClone(corr);
+    },
+    async unlinkTaskCorrelation(sourceTaskId, targetTaskId) {
+      inMemoryCorrelations = inMemoryCorrelations.filter(
+        (c) => !(c.source_task_id === sourceTaskId && c.target_task_id === targetTaskId),
+      );
+    },
+    async bindTaskToBlock(blockId, taskId) {
+      const blk = state.blocks.find((b) => b.id === blockId);
+      if (!blk) throw new Error(`Schedule block not found: ${blockId}`);
+      blk.task_id = taskId;
+      if (taskId) {
+        const task = inMemoryTasks.find((t) => t.id === taskId);
+        if (task) {
+          blk.title = `${blk.title.split(' · ')[0]} · ${task.external_id} ${task.title}`;
+          if (state.timer.active_block_id === blockId) {
+            state.timer.active_block_title = blk.title;
+            emit('cadence://timer-tick', { ...state.timer });
+          }
+        }
+      }
+      emit('cadence://schedule-updated', { workday_date: state.workday_date });
+      return structuredClone(state.blocks);
+    },
+    async triageTasksAi() {
+      const ranked = [...inMemoryTasks]
+        .filter((t) => t.status !== 'done')
+        .sort((a, b) => {
+          const aFail = a.pipeline_status === 'failed' ? 0 : 1;
+          const bFail = b.pipeline_status === 'failed' ? 0 : 1;
+          if (aFail !== bFail) return aFail - bFail;
+          return (a.due_at ?? '9999').localeCompare(b.due_at ?? '9999');
+        })
+        .map((t, idx) => ({
+          task_id: t.id,
+          rank: idx + 1,
+          reason:
+            t.pipeline_status === 'failed'
+              ? 'Failed CI pipeline prioritized first'
+              : t.due_at
+                ? `Due ${t.due_at.slice(0, 10)}`
+                : 'Open assigned task',
+        }));
+      return { source: 'deterministic_fallback', ranked };
     },
     async onEvent(eventName, handler) {
       let set = listeners.get(eventName);

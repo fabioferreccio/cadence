@@ -27,6 +27,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "003_v020_local_ai_settings",
         sql: include_str!("../../../migrations/003_v020_local_ai_settings.sql"),
     },
+    Migration {
+        version: 4,
+        name: "004_v030_account_write_scope",
+        sql: include_str!("../../../migrations/004_v030_account_write_scope.sql"),
+    },
 ];
 
 pub fn ensure_schema_migrations_table(conn: &Connection) -> Result<(), DbError> {

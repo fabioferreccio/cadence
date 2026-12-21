@@ -6,8 +6,9 @@ use crate::infrastructure::db::migrations::{
 };
 use crate::infrastructure::db::repositories::{
     AccountRecord, AccountRepo, AiSkillRecord, AiSkillRepo, CalendarSlotRecord, CalendarSlotRepo,
-    HolidayRecord, HolidayRepo, LocalAiSettingsRecord, LocalAiSettingsRepo, OvertimeLogRecord,
-    ScheduleBlockRecord, ScheduleBlockRepo, SettingsRepo, TimecardRepo, UiPrefRepo,
+    DemandItemRecord, DemandRepo, HolidayRecord, HolidayRepo, LocalAiSettingsRecord,
+    LocalAiSettingsRepo, OvertimeLogRecord, ScheduleBlockRecord, ScheduleBlockRepo, SettingsRepo,
+    TaskCorrelationRecord, TaskItemRecord, TaskRepo, TimecardRepo, UiPrefRepo,
     WellnessDailyLogRecord, WorkdaySessionRecord,
 };
 
@@ -62,10 +63,14 @@ fn upgrades_from_v2_to_v3_with_backup_and_validates_v020_repos() {
     let conn = Database::open_raw(&db_path).expect("open raw");
 
     run_migration_slice(&conn, Some(&db_path), &MIGRATIONS[..2]).expect("v2");
-    let third = run_migration_slice(&conn, Some(&db_path), MIGRATIONS).expect("v3");
+    let third = run_migration_slice(&conn, Some(&db_path), &MIGRATIONS[..3]).expect("v3");
     assert_eq!(third, vec![3]);
     assert_eq!(current_schema_version(&conn).expect("ver"), 3);
     assert!(backup_path_for_version(&db_path, 2).exists());
+    let fourth = run_migration_slice(&conn, Some(&db_path), MIGRATIONS).expect("v4");
+    assert_eq!(fourth, vec![4]);
+    assert_eq!(current_schema_version(&conn).expect("ver"), 4);
+    assert!(backup_path_for_version(&db_path, 3).exists());
     drop(conn);
 
     let db = Database::open(&db_path).expect("reopen");
@@ -202,6 +207,173 @@ fn upgrades_from_v2_to_v3_with_backup_and_validates_v020_repos() {
     assert_eq!(tc.list_sessions_for_month("2026-12").expect("m").len(), 1);
     assert_eq!(tc.list_wellness_for_month("2026-12").expect("w").len(), 1);
     assert_eq!(tc.list_overtime_for_month("2026-12").expect("o").len(), 1);
+}
+
+#[test]
+fn validates_v030_write_scope_tasks_correlations_fifo_demands_and_block_binding() {
+    let db = Database::open_in_memory().expect("mem db");
+    let accounts = AccountRepo::new(db.clone());
+    let tasks = TaskRepo::new(db.clone());
+    let demands = DemandRepo::new(db.clone());
+    let blocks = ScheduleBlockRepo::new(db);
+
+    accounts
+        .upsert(&AccountRecord {
+            id: "acc-gl".into(),
+            provider: "gitlab".into(),
+            label: "Work GitLab".into(),
+            base_url: Some("https://gitlab.company.com".into()),
+            auth_status: "connected".into(),
+            is_enabled: true,
+            last_synced_at: None,
+        })
+        .expect("gl acc");
+    accounts
+        .upsert(&AccountRecord {
+            id: "acc-cu".into(),
+            provider: "clickup".into(),
+            label: "ClickUp".into(),
+            base_url: None,
+            auth_status: "connected".into(),
+            is_enabled: true,
+            last_synced_at: None,
+        })
+        .expect("cu acc");
+    accounts
+        .upsert(&AccountRecord {
+            id: "acc-slack".into(),
+            provider: "slack".into(),
+            label: "Company Slack".into(),
+            base_url: None,
+            auth_status: "connected".into(),
+            is_enabled: true,
+            last_synced_at: None,
+        })
+        .expect("slack acc");
+
+    // Default write_enabled = false, toggleable to true
+    assert!(!accounts.is_write_enabled("acc-gl").expect("default false"));
+    accounts.set_write_enabled("acc-gl", true).expect("enable");
+    assert!(accounts.is_write_enabled("acc-gl").expect("now true"));
+
+    // Idempotent TaskRepo upsert + correlation
+    tasks
+        .upsert_many(&[
+            TaskItemRecord {
+                id: "t-mr-142".into(),
+                account_id: "acc-gl".into(),
+                provider: "gitlab".into(),
+                external_id: "!142".into(),
+                task_type: "merge_request".into(),
+                title: "Fix OAuth PKCE CU-88".into(),
+                url: "https://gitlab.company.com/org/app/-/merge_requests/142".into(),
+                pipeline_status: Some("failed".into()),
+                priority: Some("high".into()),
+                due_at: Some("2026-12-21T18:00:00Z".into()),
+                status: "open".into(),
+                synced_at: "2026-12-21T12:00:00Z".into(),
+            },
+            TaskItemRecord {
+                id: "t-cu-88".into(),
+                account_id: "acc-cu".into(),
+                provider: "clickup".into(),
+                external_id: "CU-88".into(),
+                task_type: "task".into(),
+                title: "Ship OAuth PKCE Fix".into(),
+                url: "https://app.clickup.com/t/88".into(),
+                pipeline_status: None,
+                priority: Some("urgent".into()),
+                due_at: Some("2026-12-21T18:00:00Z".into()),
+                status: "in_progress".into(),
+                synced_at: "2026-12-21T12:00:00Z".into(),
+            },
+        ])
+        .expect("upsert tasks");
+    assert_eq!(tasks.list().expect("list").len(), 2);
+
+    tasks
+        .upsert_correlation(&TaskCorrelationRecord {
+            source_task_id: "t-mr-142".into(),
+            target_task_id: "t-cu-88".into(),
+            correlation_source: "auto".into(),
+            confidence: Some(0.95),
+            created_at: "2026-12-21T12:01:00Z".into(),
+        })
+        .expect("corr");
+    assert_eq!(tasks.list_correlations().expect("corrs").len(), 1);
+
+    // Self-correlation rejected by CHECK(source_task_id <> target_task_id)
+    assert!(tasks
+        .upsert_correlation(&TaskCorrelationRecord {
+            source_task_id: "t-mr-142".into(),
+            target_task_id: "t-mr-142".into(),
+            correlation_source: "manual".into(),
+            confidence: None,
+            created_at: "2026-12-21T12:01:00Z".into(),
+        })
+        .is_err());
+
+    // Strict FIFO DemandRepo ordering (oldest received_at first)
+    demands
+        .upsert_many(&[
+            DemandItemRecord {
+                id: "d-newer".into(),
+                account_id: "acc-slack".into(),
+                external_id: "ts-2".into(),
+                channel_id: Some("C123".into()),
+                thread_ts: Some("1700000002.000100".into()),
+                requester: "@carlos".into(),
+                channel_label: Some("DM".into()),
+                raw_preview: "Review MR !142?".into(),
+                ai_summary: None,
+                urgency_flag: "normal".into(),
+                received_at: "2026-12-21T12:15:00Z".into(),
+                status: "queued".into(),
+                resolved_at: None,
+            },
+            DemandItemRecord {
+                id: "d-older".into(),
+                account_id: "acc-slack".into(),
+                external_id: "ts-1".into(),
+                channel_id: Some("C999".into()),
+                thread_ts: Some("1700000001.000100".into()),
+                requester: "@maria".into(),
+                channel_label: Some("#backend-alerts".into()),
+                raw_preview: "Staging API 502".into(),
+                ai_summary: None,
+                urgency_flag: "urgent_suggested".into(),
+                received_at: "2026-12-21T12:05:00Z".into(),
+                status: "queued".into(),
+                resolved_at: None,
+            },
+        ])
+        .expect("upsert demands");
+    let fifo = demands.list_fifo(false).expect("fifo");
+    assert_eq!(fifo.len(), 2);
+    assert_eq!(fifo[0].id, "d-older");
+    assert_eq!(fifo[1].id, "d-newer");
+
+    // Bind task to schedule block
+    blocks
+        .insert(&ScheduleBlockRecord {
+            id: "pomo-1".into(),
+            workday_date: "2026-12-21".into(),
+            title: "Pomodoro #1".into(),
+            block_type: "pomodoro".into(),
+            task_id: None,
+            calendar_slot_id: None,
+            start_at: "2026-12-21T12:30:00Z".into(),
+            end_at: "2026-12-21T12:55:00Z".into(),
+            status: "planned".into(),
+            source: "deterministic".into(),
+        })
+        .expect("block");
+    blocks
+        .bind_task("pomo-1", Some("t-mr-142"), Some("Pomodoro #1 · !142"))
+        .expect("bind");
+    let updated = blocks.list_for_date("2026-12-21").expect("list");
+    assert_eq!(updated[0].task_id.as_deref(), Some("t-mr-142"));
+    assert_eq!(updated[0].title, "Pomodoro #1 · !142");
 }
 
 #[test]

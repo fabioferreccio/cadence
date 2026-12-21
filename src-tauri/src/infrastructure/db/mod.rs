@@ -8,7 +8,8 @@ mod tests;
 pub use connection::{Database, DbError};
 pub use repositories::{
     AccountRecord, AccountRepo, AiSkillRecord, AiSkillRepo, CalendarSlotRecord, CalendarSlotRepo,
-    HolidayRecord, HolidayRepo, LocalAiSettingsRecord, LocalAiSettingsRepo, OvertimeLogRecord,
-    ScheduleBlockRecord, ScheduleBlockRepo, SettingsRecord, SettingsRepo, TimecardRepo, UiPrefRepo,
+    DemandItemRecord, DemandRepo, HolidayRecord, HolidayRepo, LocalAiSettingsRecord,
+    LocalAiSettingsRepo, OvertimeLogRecord, ScheduleBlockRecord, ScheduleBlockRepo, SettingsRecord,
+    SettingsRepo, TaskCorrelationRecord, TaskItemRecord, TaskRepo, TimecardRepo, UiPrefRepo,
     WellnessDailyLogRecord, WorkdaySessionRecord,
 };
