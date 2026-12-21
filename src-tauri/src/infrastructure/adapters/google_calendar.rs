@@ -7,7 +7,8 @@ use serde::Deserialize;
 
 use crate::application::error::AppError;
 use crate::application::ports::{
-    AuthStatus, BoxFuture, CalendarProvider, FetchedCalendarEvent, SecretStore,
+    AuthStatus, BoxFuture, CalendarProvider, ExternalEventDraft, FetchedCalendarEvent, RsvpChoice,
+    RsvpResult, SecretStore,
 };
 use crate::domain::{CalendarSlotStatus, RsvpStatus};
 use crate::infrastructure::adapters::oauth_pkce::refresh_access_token;
@@ -205,6 +206,137 @@ impl CalendarProvider for GoogleCalendarAdapter {
                 });
             }
             Ok(out)
+        })
+    }
+
+    fn create_event<'a>(
+        &'a self,
+        account_id: &'a str,
+        draft: &'a ExternalEventDraft,
+    ) -> BoxFuture<'a, Result<FetchedCalendarEvent, AppError>> {
+        Box::pin(async move {
+            let mut token = self
+                .secret_store
+                .get_secret(&format!("oauth:{account_id}:access_token"))?
+                .ok_or_else(|| AppError::AuthExpired(account_id.to_string()))?;
+
+            let body = serde_json::json!({
+                "summary": draft.title,
+                "start": { "dateTime": draft.start_at.to_rfc3339() },
+                "end": { "dateTime": draft.end_at.to_rfc3339() },
+            });
+
+            let mut resp = self
+                .client
+                .post(GOOGLE_EVENTS_ENDPOINT)
+                .bearer_auth(&token)
+                .json(&body)
+                .send()
+                .await
+                .map_err(|e| AppError::Provider(format!("Google create_event failed: {e}")))?;
+
+            if resp.status().as_u16() == 401 {
+                token = self.try_refresh(account_id).await?;
+                resp = self
+                    .client
+                    .post(GOOGLE_EVENTS_ENDPOINT)
+                    .bearer_auth(&token)
+                    .json(&body)
+                    .send()
+                    .await
+                    .map_err(|e| AppError::Provider(format!("Google create_event failed: {e}")))?;
+            }
+
+            if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
+                return Err(AppError::AuthExpired(account_id.to_string()));
+            }
+            if !resp.status().is_success() {
+                return Err(AppError::Provider(format!(
+                    "Google create_event returned HTTP {}",
+                    resp.status()
+                )));
+            }
+
+            let created: GoogleEventItem = resp.json().await.map_err(|e| {
+                AppError::Provider(format!("invalid Google create_event payload: {e}"))
+            })?;
+
+            Ok(FetchedCalendarEvent {
+                external_id: created.id,
+                title: if created.summary.trim().is_empty() {
+                    draft.title.clone()
+                } else {
+                    created.summary.trim().to_string()
+                },
+                start_at: parse_google_dt(&created.start).unwrap_or(draft.start_at),
+                end_at: parse_google_dt(&created.end).unwrap_or(draft.end_at),
+                status: CalendarSlotStatus::Busy,
+                rsvp_status: RsvpStatus::Accepted,
+            })
+        })
+    }
+
+    fn respond_to_event<'a>(
+        &'a self,
+        account_id: &'a str,
+        external_id: &'a str,
+        rsvp: RsvpChoice,
+        notify_organizer: bool,
+    ) -> BoxFuture<'a, Result<RsvpResult, AppError>> {
+        Box::pin(async move {
+            let mut token = self
+                .secret_store
+                .get_secret(&format!("oauth:{account_id}:access_token"))?
+                .ok_or_else(|| AppError::AuthExpired(account_id.to_string()))?;
+
+            let (google_status, domain_status) = match rsvp {
+                RsvpChoice::Accepted => ("accepted", RsvpStatus::Accepted),
+                RsvpChoice::Declined => ("declined", RsvpStatus::Declined),
+                RsvpChoice::Tentative => ("tentative", RsvpStatus::Tentative),
+            };
+            let send_updates = if notify_organizer { "all" } else { "none" };
+            let url = format!("{GOOGLE_EVENTS_ENDPOINT}/{external_id}");
+            let body = serde_json::json!({
+                "attendees": [{ "self": true, "responseStatus": google_status }]
+            });
+
+            let mut resp = self
+                .client
+                .patch(&url)
+                .bearer_auth(&token)
+                .query(&[("sendUpdates", send_updates)])
+                .json(&body)
+                .send()
+                .await
+                .map_err(|e| AppError::Provider(format!("Google RSVP failed: {e}")))?;
+
+            if resp.status().as_u16() == 401 {
+                token = self.try_refresh(account_id).await?;
+                resp = self
+                    .client
+                    .patch(&url)
+                    .bearer_auth(&token)
+                    .query(&[("sendUpdates", send_updates)])
+                    .json(&body)
+                    .send()
+                    .await
+                    .map_err(|e| AppError::Provider(format!("Google RSVP failed: {e}")))?;
+            }
+
+            if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
+                return Err(AppError::AuthExpired(account_id.to_string()));
+            }
+            if !resp.status().is_success() {
+                return Err(AppError::Provider(format!(
+                    "Google RSVP returned HTTP {}",
+                    resp.status()
+                )));
+            }
+
+            Ok(RsvpResult {
+                external_id: external_id.to_string(),
+                rsvp_status: domain_status,
+            })
         })
     }
 }

@@ -7,7 +7,8 @@ use serde::Deserialize;
 
 use crate::application::error::AppError;
 use crate::application::ports::{
-    AuthStatus, BoxFuture, CalendarProvider, FetchedCalendarEvent, SecretStore,
+    AuthStatus, BoxFuture, CalendarProvider, ExternalEventDraft, FetchedCalendarEvent, RsvpChoice,
+    RsvpResult, SecretStore,
 };
 use crate::domain::{CalendarSlotStatus, RsvpStatus};
 use crate::infrastructure::adapters::oauth_pkce::refresh_access_token;
@@ -201,6 +202,141 @@ impl CalendarProvider for OutlookCalendarAdapter {
                 });
             }
             Ok(out)
+        })
+    }
+
+    fn create_event<'a>(
+        &'a self,
+        account_id: &'a str,
+        draft: &'a ExternalEventDraft,
+    ) -> BoxFuture<'a, Result<FetchedCalendarEvent, AppError>> {
+        Box::pin(async move {
+            let mut token = self
+                .secret_store
+                .get_secret(&format!("oauth:{account_id}:access_token"))?
+                .ok_or_else(|| AppError::AuthExpired(account_id.to_string()))?;
+
+            let url = "https://graph.microsoft.com/v1.0/me/events";
+            let body = serde_json::json!({
+                "subject": draft.title,
+                "start": {
+                    "dateTime": draft.start_at.format("%Y-%m-%dT%H:%M:%S").to_string(),
+                    "timeZone": "UTC"
+                },
+                "end": {
+                    "dateTime": draft.end_at.format("%Y-%m-%dT%H:%M:%S").to_string(),
+                    "timeZone": "UTC"
+                }
+            });
+
+            let mut resp = self
+                .client
+                .post(url)
+                .bearer_auth(&token)
+                .json(&body)
+                .send()
+                .await
+                .map_err(|e| AppError::Provider(format!("Outlook create_event failed: {e}")))?;
+
+            if resp.status().as_u16() == 401 {
+                token = self.try_refresh(account_id).await?;
+                resp = self
+                    .client
+                    .post(url)
+                    .bearer_auth(&token)
+                    .json(&body)
+                    .send()
+                    .await
+                    .map_err(|e| AppError::Provider(format!("Outlook create_event failed: {e}")))?;
+            }
+
+            if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
+                return Err(AppError::AuthExpired(account_id.to_string()));
+            }
+            if !resp.status().is_success() {
+                return Err(AppError::Provider(format!(
+                    "Outlook create_event returned HTTP {}",
+                    resp.status()
+                )));
+            }
+
+            let created: GraphEventItem = resp.json().await.map_err(|e| {
+                AppError::Provider(format!("invalid Outlook create_event payload: {e}"))
+            })?;
+
+            Ok(FetchedCalendarEvent {
+                external_id: created.id,
+                title: if created.subject.trim().is_empty() {
+                    draft.title.clone()
+                } else {
+                    created.subject.trim().to_string()
+                },
+                start_at: parse_graph_dt(&created.start.date_time).unwrap_or(draft.start_at),
+                end_at: parse_graph_dt(&created.end.date_time).unwrap_or(draft.end_at),
+                status: CalendarSlotStatus::Busy,
+                rsvp_status: RsvpStatus::Accepted,
+            })
+        })
+    }
+
+    fn respond_to_event<'a>(
+        &'a self,
+        account_id: &'a str,
+        external_id: &'a str,
+        rsvp: RsvpChoice,
+        notify_organizer: bool,
+    ) -> BoxFuture<'a, Result<RsvpResult, AppError>> {
+        Box::pin(async move {
+            let mut token = self
+                .secret_store
+                .get_secret(&format!("oauth:{account_id}:access_token"))?
+                .ok_or_else(|| AppError::AuthExpired(account_id.to_string()))?;
+
+            let (action, domain_status) = match rsvp {
+                RsvpChoice::Accepted => ("accept", RsvpStatus::Accepted),
+                RsvpChoice::Declined => ("decline", RsvpStatus::Declined),
+                RsvpChoice::Tentative => ("tentativelyAccept", RsvpStatus::Tentative),
+            };
+            let url = format!("https://graph.microsoft.com/v1.0/me/events/{external_id}/{action}");
+            let body = serde_json::json!({
+                "sendResponse": notify_organizer
+            });
+
+            let mut resp = self
+                .client
+                .post(&url)
+                .bearer_auth(&token)
+                .json(&body)
+                .send()
+                .await
+                .map_err(|e| AppError::Provider(format!("Outlook RSVP failed: {e}")))?;
+
+            if resp.status().as_u16() == 401 {
+                token = self.try_refresh(account_id).await?;
+                resp = self
+                    .client
+                    .post(&url)
+                    .bearer_auth(&token)
+                    .json(&body)
+                    .send()
+                    .await
+                    .map_err(|e| AppError::Provider(format!("Outlook RSVP failed: {e}")))?;
+            }
+
+            if resp.status().as_u16() == 401 || resp.status().as_u16() == 403 {
+                return Err(AppError::AuthExpired(account_id.to_string()));
+            }
+            if !resp.status().is_success() {
+                return Err(AppError::Provider(format!(
+                    "Outlook RSVP returned HTTP {}",
+                    resp.status()
+                )));
+            }
+
+            Ok(RsvpResult {
+                external_id: external_id.to_string(),
+                rsvp_status: domain_status,
+            })
         })
     }
 }

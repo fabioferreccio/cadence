@@ -1,11 +1,13 @@
 pub mod ai;
 pub mod backup;
+pub mod demands;
 pub mod dnd;
 pub mod error;
 pub mod holidays;
 pub mod reports;
 pub mod scheduler;
 pub mod settings;
+pub mod tasks;
 pub mod timecard;
 pub mod timer;
 pub mod window_bounds;
@@ -23,6 +25,11 @@ pub use backup::{
     parse_and_validate_backup, plan_backup_import, BackupBundle, BackupOvertimeItem, BackupScope,
     BackupSessionItem, BackupWellnessItem, ExistingBackupState, ImportMode, PlannedBackupImport,
     BACKUP_APP_ID, BACKUP_SCHEMA_VERSION,
+};
+pub use demands::{
+    build_slack_drafter_prompt, build_task_triager_prompt, compare_demands_fifo,
+    draft_replies_deterministic, sort_demands_fifo, DemandReplyOption, DemandStatus, DemandUrgency,
+    DomainDemand,
 };
 pub use dnd::{
     compute_dnd_state, compute_dnd_state_with_holiday, is_in_busy_meeting, should_suppress_alert,
@@ -45,6 +52,10 @@ pub use scheduler::{
 };
 pub use settings::{
     format_hh_mm, parse_hh_mm, validate_workdays_csv, Locale, ThemeMode, WorkdaySettings,
+};
+pub use tasks::{
+    correlate_tasks, rank_tasks_deterministic, CorrelationCandidate, DomainTask, PipelineStatus,
+    TaskProviderKind, TaskRankItem, TaskStatus, TaskType,
 };
 pub use timecard::{OvertimeLog, SleepGapResolution, TimecardPunch, WorkdaySession, WorkdayStatus};
 pub use timer::{

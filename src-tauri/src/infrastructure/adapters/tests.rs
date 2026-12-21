@@ -398,3 +398,129 @@ fn local_ai_router_rejects_non_loopback_urls() {
     // Assert
     assert!(res.is_err());
 }
+
+// --- v0.3.0 Platform Adapter Parser Tests ---
+
+#[test]
+fn slack_parsers_extract_demands_and_post_response() {
+    // Arrange
+    use crate::domain::DemandUrgency;
+    use crate::infrastructure::adapters::{
+        parse_slack_messages_json, parse_slack_post_response_json,
+    };
+
+    let history_json = r#"{
+        "ok": true,
+        "messages": [
+            { "ts": "1715430000.000100", "user": "U123", "text": "URGENT: prod down on checkout" },
+            { "ts": "1715430100.000200", "subtype": "bot_message", "text": "ignored bot" }
+        ]
+    }"#;
+    let post_json = r#"{ "ok": true, "ts": "1715430500.000300" }"#;
+
+    // Act
+    let demands = parse_slack_messages_json("C01", Some("#incidents"), history_json).unwrap();
+    let posted_ts = parse_slack_post_response_json(post_json).unwrap();
+
+    // Assert
+    assert_eq!(demands.len(), 1);
+    assert_eq!(demands[0].external_id, "C01:1715430000.000100");
+    assert_eq!(demands[0].urgency_flag, DemandUrgency::UrgentSuggested);
+    assert_eq!(demands[0].channel_label.as_deref(), Some("#incidents"));
+    assert_eq!(posted_ts.as_deref(), Some("1715430500.000300"));
+}
+
+#[test]
+fn gitlab_parser_handles_self_hosted_url_and_pipeline_status() {
+    // Arrange
+    use crate::domain::{PipelineStatus, TaskType};
+    use crate::infrastructure::adapters::{parse_gitlab_mrs_json, GitLabAdapter};
+
+    let mr_json = r#"[
+        {
+            "iid": 42,
+            "title": "feat: CU-88 auth flow",
+            "web_url": "https://git.corp.local/team/app/-/merge_requests/42",
+            "state": "opened",
+            "head_pipeline": { "status": "failed" }
+        }
+    ]"#;
+
+    // Act
+    let resolved = GitLabAdapter::resolve_base_url(Some("https://git.corp.local/"));
+    let tasks = parse_gitlab_mrs_json(mr_json).unwrap();
+
+    // Assert
+    assert_eq!(resolved, "https://git.corp.local");
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].external_id, "!42");
+    assert_eq!(tasks[0].task_type, TaskType::MergeRequest);
+    assert_eq!(tasks[0].pipeline_status, Some(PipelineStatus::Failed));
+}
+
+#[test]
+fn github_parser_distinguishes_pull_request_and_issue_and_enterprise_url() {
+    // Arrange
+    use crate::domain::TaskType;
+    use crate::infrastructure::adapters::{parse_github_issues_json, GitHubAdapter};
+
+    let json = r#"[
+        {
+            "number": 10,
+            "title": "Fix race condition",
+            "html_url": "https://ghe.corp.local/org/repo/pull/10",
+            "state": "open",
+            "pull_request": { "url": "https://ghe.corp.local/api/v3/repos/org/repo/pulls/10" },
+            "labels": [{ "name": "priority: high" }]
+        },
+        {
+            "number": 11,
+            "title": "Document API",
+            "html_url": "https://ghe.corp.local/org/repo/issues/11",
+            "state": "open",
+            "labels": []
+        }
+    ]"#;
+
+    // Act
+    let resolved = GitHubAdapter::resolve_base_url(Some("https://ghe.corp.local/api/v3/"));
+    let tasks = parse_github_issues_json(json).unwrap();
+
+    // Assert
+    assert_eq!(resolved, "https://ghe.corp.local/api/v3");
+    assert_eq!(tasks.len(), 2);
+    assert_eq!(tasks[0].task_type, TaskType::PullRequest);
+    assert_eq!(tasks[0].priority.as_deref(), Some("high"));
+    assert_eq!(tasks[1].task_type, TaskType::Issue);
+}
+
+#[test]
+fn clickup_parser_converts_due_date_ms_to_utc_iso() {
+    // Arrange
+    use crate::domain::TaskStatus;
+    use crate::infrastructure::adapters::parse_clickup_tasks_json;
+
+    let json = r#"{
+        "tasks": [
+            {
+                "id": "86abc",
+                "custom_id": "CU-88",
+                "name": "Implement OAuth refresh",
+                "url": "https://app.clickup.com/t/86abc",
+                "status": { "status": "in progress", "type": "custom" },
+                "priority": { "priority": "1" },
+                "due_date": "1778500800000"
+            }
+        ]
+    }"#;
+
+    // Act
+    let tasks = parse_clickup_tasks_json(json).unwrap();
+
+    // Assert
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].external_id, "CU-88");
+    assert_eq!(tasks[0].priority.as_deref(), Some("urgent"));
+    assert_eq!(tasks[0].status, TaskStatus::InProgress);
+    assert_eq!(tasks[0].due_at.as_deref(), Some("2026-05-11T12:00:00Z"));
+}

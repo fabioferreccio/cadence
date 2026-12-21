@@ -114,7 +114,7 @@ async fn stub_ports_return_unsupported_in_milestone() {
         Err(AppError::UnsupportedInMilestone("v0.3.0"))
     ));
     assert!(matches!(
-        StubTasks.fetch_assigned_tasks("acc").await,
+        StubTasks.fetch_assigned_tasks("acc", None).await,
         Err(AppError::UnsupportedInMilestone("v0.3.0"))
     ));
     assert!(!StubAI.health_check().await);
@@ -436,4 +436,403 @@ async fn v020_rebalance_day_and_local_ai_config_and_reports() {
     assert_eq!(monthly.year_month, "2026-05");
     assert!(exp_csv.filename.ends_with(".csv"));
     assert!(exp_md.filename.ends_with(".md"));
+}
+
+// --- v0.3.0 Service Integration Tests ---
+
+struct FakeMessagingProvider {
+    demands: Vec<crate::application::ports::FetchedDemand>,
+}
+
+impl MessagingProvider for FakeMessagingProvider {
+    fn poll_demands<'a>(
+        &'a self,
+        _account_id: &'a str,
+        _since_utc: DateTime<Utc>,
+    ) -> BoxFuture<'a, Result<Vec<crate::application::ports::FetchedDemand>, AppError>> {
+        let out = self.demands.clone();
+        Box::pin(async move { Ok(out) })
+    }
+
+    fn send_reply<'a>(
+        &'a self,
+        _account_id: &'a str,
+        _channel_id: &'a str,
+        _thread_ts: Option<&'a str>,
+        _text: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, AppError>> {
+        Box::pin(async move { Ok(Some("1778509999.000100".to_string())) })
+    }
+}
+
+struct FakeTaskProvider {
+    tasks: Vec<crate::application::ports::FetchedTask>,
+}
+
+impl TaskProvider for FakeTaskProvider {
+    fn fetch_assigned_tasks<'a>(
+        &'a self,
+        _account_id: &'a str,
+        _base_url: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<Vec<crate::application::ports::FetchedTask>, AppError>> {
+        let out = self.tasks.clone();
+        Box::pin(async move { Ok(out) })
+    }
+}
+
+struct WritableStubCalendarProvider;
+
+impl CalendarProvider for WritableStubCalendarProvider {
+    fn authenticate<'a>(
+        &'a self,
+        _account_id: &'a str,
+    ) -> BoxFuture<'a, Result<AuthStatus, AppError>> {
+        Box::pin(async { Ok(AuthStatus::Connected) })
+    }
+
+    fn fetch_events<'a>(
+        &'a self,
+        _account_id: &'a str,
+        _base_url: Option<&'a str>,
+        _start_utc: DateTime<Utc>,
+        _end_utc: DateTime<Utc>,
+    ) -> BoxFuture<'a, Result<Vec<FetchedCalendarEvent>, AppError>> {
+        Box::pin(async { Ok(vec![]) })
+    }
+
+    fn create_event<'a>(
+        &'a self,
+        _account_id: &'a str,
+        draft: &'a crate::application::ports::ExternalEventDraft,
+    ) -> BoxFuture<'a, Result<FetchedCalendarEvent, AppError>> {
+        let d = draft.clone();
+        Box::pin(async move {
+            Ok(FetchedCalendarEvent {
+                external_id: "gcal-created-1".to_string(),
+                title: d.title,
+                start_at: d.start_at,
+                end_at: d.end_at,
+                status: CalendarSlotStatus::Busy,
+                rsvp_status: RsvpStatus::Accepted,
+            })
+        })
+    }
+
+    fn respond_to_event<'a>(
+        &'a self,
+        _account_id: &'a str,
+        external_id: &'a str,
+        rsvp: crate::application::ports::RsvpChoice,
+        _notify_organizer: bool,
+    ) -> BoxFuture<'a, Result<crate::application::ports::RsvpResult, AppError>> {
+        let ext = external_id.to_string();
+        let st = match rsvp {
+            crate::application::ports::RsvpChoice::Accepted => RsvpStatus::Accepted,
+            crate::application::ports::RsvpChoice::Declined => RsvpStatus::Declined,
+            crate::application::ports::RsvpChoice::Tentative => RsvpStatus::Tentative,
+        };
+        Box::pin(async move {
+            Ok(crate::application::ports::RsvpResult {
+                external_id: ext,
+                rsvp_status: st,
+            })
+        })
+    }
+}
+
+#[test]
+fn connect_pat_account_isolates_token_in_secret_store_and_disconnect_wipes_it() {
+    // Arrange
+    use crate::application::dto::ConnectPatInput;
+    use crate::application::ports::SecretStore;
+
+    let db = Database::open_in_memory().unwrap();
+    let clock = Arc::new(FakeClock::new(utc(9, 0, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let stub = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let svc = CadenceAppService::new(
+        db,
+        clock,
+        secrets.clone(),
+        stub.clone(),
+        stub.clone(),
+        stub,
+        5,
+    )
+    .unwrap();
+
+    // Act
+    let acc = svc
+        .connect_pat_account(ConnectPatInput {
+            provider: "gitlab".to_string(),
+            label: "Corp GitLab".to_string(),
+            base_url: Some("https://git.corp.local/".to_string()),
+            token: "glpat-super-secret-token".to_string(),
+        })
+        .unwrap();
+    let stored_before = secrets
+        .get_secret(&format!("pat:{}:token", acc.id))
+        .unwrap();
+    let backup = svc.export_backup(crate::domain::BackupScope::Full).unwrap();
+    svc.disconnect_account(&acc.id).unwrap();
+    let stored_after = secrets
+        .get_secret(&format!("pat:{}:token", acc.id))
+        .unwrap();
+
+    // Assert
+    assert_eq!(stored_before.as_deref(), Some("glpat-super-secret-token"));
+    assert!(!backup.content.contains("glpat-super-secret-token"));
+    assert!(stored_after.is_none());
+}
+
+#[tokio::test]
+async fn external_calendar_writes_enforce_opt_in_write_enabled_flag() {
+    // Arrange
+    use crate::application::dto::{ExternalCalendarEventDraft, RsvpCalendarInput};
+    use crate::application::ports::RsvpChoice;
+
+    let db = Database::open_in_memory().unwrap();
+    let clock = Arc::new(FakeClock::new(utc(9, 0, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let stub = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let writable_google = Arc::new(WritableStubCalendarProvider);
+    let svc =
+        CadenceAppService::new(db, clock, secrets, stub.clone(), writable_google, stub, 5).unwrap();
+
+    let acc = svc
+        .register_oauth_account_with_tokens(
+            &ConnectOAuthInput {
+                provider: "google_calendar".to_string(),
+                label: "Work Google".to_string(),
+                client_id: "cid-1".to_string(),
+            },
+            "access-1",
+            None,
+        )
+        .unwrap();
+
+    let draft = ExternalCalendarEventDraft {
+        account_id: acc.id.clone(),
+        workday_date: "2026-05-11".to_string(),
+        title: "Design Review".to_string(),
+        start_time: "14:00".to_string(),
+        duration_min: 30,
+    };
+
+    // Act: rejected before opt-in
+    let err_before = svc.create_external_event(draft.clone()).await;
+    let opted_in = svc.set_account_write_enabled(&acc.id, true).unwrap();
+    let created = svc.create_external_event(draft).await.unwrap();
+
+    // Disable again and verify RSVP with notify_organizer=true is rejected
+    let _ = svc.set_account_write_enabled(&acc.id, false).unwrap();
+    let rsvp_blocked = svc
+        .respond_to_calendar_event(RsvpCalendarInput {
+            slot_id: created.id.clone(),
+            rsvp: RsvpChoice::Declined,
+            notify_organizer: true,
+        })
+        .await;
+
+    // Re-enable and verify RSVP with notify_organizer=true succeeds
+    let _ = svc.set_account_write_enabled(&acc.id, true).unwrap();
+    let rsvp_ok = svc
+        .respond_to_calendar_event(RsvpCalendarInput {
+            slot_id: created.id.clone(),
+            rsvp: RsvpChoice::Tentative,
+            notify_organizer: true,
+        })
+        .await
+        .unwrap();
+
+    // Assert
+    assert!(matches!(err_before, Err(AppError::Validation(_))));
+    assert!(opted_in.write_enabled);
+    assert_eq!(created.external_id, "gcal-created-1");
+    assert!(matches!(rsvp_blocked, Err(AppError::Validation(_))));
+    assert!(rsvp_ok.external_synced);
+    assert_eq!(rsvp_ok.rsvp_status, RsvpStatus::Tentative);
+}
+
+#[tokio::test]
+async fn demands_fifo_queue_draft_and_hitl_send_reply_marks_done() {
+    // Arrange
+    use crate::application::dto::ConnectPatInput;
+    use crate::application::ports::FetchedDemand;
+    use crate::domain::{DemandStatus, DemandUrgency};
+
+    let db = Database::open_in_memory().unwrap();
+    let clock = Arc::new(FakeClock::new(utc(10, 0, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let stub = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let slack = Arc::new(FakeMessagingProvider {
+        demands: vec![
+            FetchedDemand {
+                external_id: "C1:200".to_string(),
+                channel_id: Some("C1".to_string()),
+                thread_ts: Some("200".to_string()),
+                requester: "Bob".to_string(),
+                channel_label: Some("#dev".to_string()),
+                raw_preview: "Second message".to_string(),
+                urgency_flag: DemandUrgency::Normal,
+                received_at: utc(9, 30, 0),
+            },
+            FetchedDemand {
+                external_id: "C1:100".to_string(),
+                channel_id: Some("C1".to_string()),
+                thread_ts: Some("100".to_string()),
+                requester: "Alice".to_string(),
+                channel_label: Some("#dev".to_string()),
+                raw_preview: "First message".to_string(),
+                urgency_flag: DemandUrgency::UrgentSuggested,
+                received_at: utc(9, 10, 0),
+            },
+        ],
+    });
+    let svc = CadenceAppService::new(db, clock, secrets, stub.clone(), stub.clone(), stub, 5)
+        .unwrap()
+        .with_slack_provider(slack);
+
+    let _ = svc
+        .connect_pat_account(ConnectPatInput {
+            provider: "slack".to_string(),
+            label: "Workspace Slack".to_string(),
+            base_url: None,
+            token: "xoxb-test".to_string(),
+        })
+        .unwrap();
+
+    // Act
+    let queue = svc.sync_demands().await.unwrap();
+    let drafts = svc.draft_demand_replies(&queue[0].id).await.unwrap();
+    let delivery = svc
+        .send_demand_reply(&queue[0].id, &drafts.options[0].text)
+        .await
+        .unwrap();
+    let remaining = svc.list_demand_queue(false).unwrap();
+    let all = svc.list_demand_queue(true).unwrap();
+
+    // Assert
+    assert_eq!(queue.len(), 2);
+    assert_eq!(queue[0].requester, "Alice"); // Strict FIFO: 09:10 before 09:30
+    assert_eq!(queue[1].requester, "Bob");
+    assert_eq!(drafts.options.len(), 3);
+    assert_eq!(drafts.source, "deterministic_fallback");
+    assert!(delivery.delivered);
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].requester, "Bob");
+    assert_eq!(
+        all.iter().find(|d| d.id == queue[0].id).unwrap().status,
+        DemandStatus::Done
+    );
+}
+
+#[tokio::test]
+async fn tasks_sync_auto_correlate_manual_link_bind_to_block_and_triage_fallback() {
+    // Arrange
+    use crate::application::dto::ConnectPatInput;
+    use crate::application::ports::FetchedTask;
+    use crate::domain::{PipelineStatus, TaskProviderKind, TaskStatus, TaskType};
+
+    let db = Database::open_in_memory().unwrap();
+    let clock = Arc::new(FakeClock::new(utc(9, 0, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let stub = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let gitlab = Arc::new(FakeTaskProvider {
+        tasks: vec![FetchedTask {
+            provider: TaskProviderKind::Gitlab,
+            external_id: "!42".to_string(),
+            task_type: TaskType::MergeRequest,
+            title: "fix: resolve CU-88 token refresh".to_string(),
+            url: "https://gitlab.com/org/repo/-/merge_requests/42".to_string(),
+            pipeline_status: Some(PipelineStatus::Failed),
+            priority: None,
+            due_at: None,
+            status: TaskStatus::Open,
+        }],
+    });
+    let clickup = Arc::new(FakeTaskProvider {
+        tasks: vec![FetchedTask {
+            provider: TaskProviderKind::Clickup,
+            external_id: "88".to_string(),
+            task_type: TaskType::Task,
+            title: "Token refresh reliability".to_string(),
+            url: "https://app.clickup.com/t/88".to_string(),
+            pipeline_status: None,
+            priority: Some("high".to_string()),
+            due_at: Some("2026-05-12T18:00:00Z".to_string()),
+            status: TaskStatus::InProgress,
+        }],
+    });
+    let svc = CadenceAppService::new(db, clock, secrets, stub.clone(), stub.clone(), stub, 5)
+        .unwrap()
+        .with_gitlab_provider(gitlab)
+        .with_clickup_provider(clickup);
+
+    let _ = svc
+        .connect_pat_account(ConnectPatInput {
+            provider: "gitlab".to_string(),
+            label: "GitLab".to_string(),
+            base_url: None,
+            token: "glpat-1".to_string(),
+        })
+        .unwrap();
+    let _ = svc
+        .connect_pat_account(ConnectPatInput {
+            provider: "clickup".to_string(),
+            label: "ClickUp".to_string(),
+            base_url: None,
+            token: "pk_1".to_string(),
+        })
+        .unwrap();
+
+    // Act
+    let tasks = svc.sync_tasks().await.unwrap();
+    let gl_task = tasks
+        .iter()
+        .find(|t| t.provider == TaskProviderKind::Gitlab)
+        .unwrap();
+    let cu_task = tasks
+        .iter()
+        .find(|t| t.provider == TaskProviderKind::Clickup)
+        .unwrap();
+
+    let boot_before = svc.get_bootstrap_state().unwrap();
+    let active_block_id = boot_before.timer.active_block_id.clone().unwrap();
+    let updated_blocks = svc
+        .bind_task_to_block(&active_block_id, Some(&gl_task.id))
+        .unwrap();
+    let boot_after = svc.get_bootstrap_state().unwrap();
+    let triage = svc.triage_tasks_ai().await.unwrap();
+
+    // Manual unlink & relink
+    svc.unlink_task_correlation(&gl_task.id, &cu_task.id)
+        .unwrap();
+    let manual_link = svc.link_task_correlation(&gl_task.id, &cu_task.id).unwrap();
+
+    // Assert
+    assert_eq!(tasks.len(), 2);
+    assert!(gl_task.correlated_task_ids.contains(&cu_task.id));
+    assert!(updated_blocks
+        .iter()
+        .any(|b| b.id == active_block_id && b.task_id.as_deref() == Some(gl_task.id.as_str())));
+    assert_eq!(
+        boot_after.timer.active_block_title.as_deref(),
+        Some(gl_task.title.as_str())
+    );
+    assert_eq!(triage.source, "deterministic_fallback");
+    assert_eq!(triage.ranked[0].task_id, gl_task.id); // Failed pipeline ranked #1
+    assert_eq!(manual_link.correlation_source, "manual");
 }

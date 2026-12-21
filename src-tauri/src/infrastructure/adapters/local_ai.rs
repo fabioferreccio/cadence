@@ -440,6 +440,18 @@ impl LocalAiRouter {
 
         LocalAiDecisionOutcome::LocalAi(parsed)
     }
+
+    /// Executes a generic Local AI JSON decision with loopback check and hard timeout.
+    /// Returns `None` on disabled/offline/timeout/error so callers silently fall back to deterministic logic.
+    pub async fn decide_json(&self, task_type: &str, payload: &Value) -> Option<Value> {
+        if !self.enabled || validate_loopback_url(&self.base_url).is_err() {
+            return None;
+        }
+        match tokio::time::timeout(self.timeout, self.provider.decide(task_type, payload)).await {
+            Ok(Ok(val)) => Some(val),
+            _ => None,
+        }
+    }
 }
 
 /// Best-effort write of built-in skill Markdown files to `~/.cadence/skills/*.md`.

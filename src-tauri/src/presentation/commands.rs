@@ -5,17 +5,19 @@ use tauri::{AppHandle, Manager, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::application::dto::{
-    AccountDto, BackupImportResult, BootstrapState, ConnectIcsInput, ConnectOAuthInput,
-    CustomHolidayInput, DndStateDto, LocalEventDraft, MonitorRectDto, RebalanceResult,
-    ScheduleBlockDto, SyncStatusEvent, TimerSnapshotDto, TimerTickEvent, WellnessDailyLogDto,
-    WidgetBoundsDto, WorkdaySessionDto,
+    AccountDto, BackupImportResult, BootstrapState, CalendarSlotDto, ConnectIcsInput,
+    ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DeliveryResultDto, DemandItemDto,
+    DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft, LocalEventDraft, MonitorRectDto,
+    RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto, ScheduleBlockDto, SyncStatusEvent,
+    TaskCorrelationDto, TaskItemDto, TaskTriageResultDto, TimerSnapshotDto, TimerTickEvent,
+    WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
 };
 use crate::application::error::AppError;
 use crate::application::services::CadenceAppService;
 use crate::domain::{
-    AiAgentSkill, BackupScope, DailyReport, Holiday, HolidayScope, ImportMode, LocalAiConfig,
-    LocalAiHealth, MonthlyReport, ReportExportPayload, SleepGapResolution, TimecardPunch,
-    TimerAction, WorkdaySettings,
+    AiAgentSkill, BackupScope, DailyReport, DemandStatus, Holiday, HolidayScope, ImportMode,
+    LocalAiConfig, LocalAiHealth, MonthlyReport, ReportExportPayload, SleepGapResolution,
+    TimecardPunch, TimerAction, WorkdaySettings,
 };
 use crate::infrastructure::adapters::google_calendar::{
     GOOGLE_AUTH_ENDPOINT, GOOGLE_CALENDAR_READONLY_SCOPE, GOOGLE_TOKEN_ENDPOINT,
@@ -587,4 +589,182 @@ pub async fn rebalance_day(
         .map_err(CommandError::from)?;
     emit_schedule_updated(&app, &workday_date);
     Ok(result)
+}
+
+#[tauri::command]
+pub fn connect_pat_account(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    input: ConnectPatInput,
+) -> Result<AccountDto, CommandError> {
+    let account = service
+        .connect_pat_account(input)
+        .map_err(CommandError::from)?;
+    emit_sync_status(
+        &app,
+        &SyncStatusEvent {
+            account_id: account.id.clone(),
+            status: "ok".to_string(),
+            message: None,
+        },
+    );
+    Ok(account)
+}
+
+#[tauri::command]
+pub fn set_account_write_enabled(
+    service: State<'_, SharedService>,
+    account_id: String,
+    enabled: bool,
+) -> Result<AccountDto, CommandError> {
+    service
+        .set_account_write_enabled(&account_id, enabled)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn create_external_event(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    draft: ExternalCalendarEventDraft,
+) -> Result<CalendarSlotDto, CommandError> {
+    let workday_date = draft.workday_date.clone();
+    let slot = service
+        .create_external_event(draft)
+        .await
+        .map_err(CommandError::from)?;
+    emit_schedule_updated(&app, &workday_date);
+    Ok(slot)
+}
+
+#[tauri::command]
+pub async fn respond_to_calendar_event(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    input: RsvpCalendarInput,
+) -> Result<RsvpCalendarResultDto, CommandError> {
+    let result = service
+        .respond_to_calendar_event(input)
+        .await
+        .map_err(CommandError::from)?;
+    let today = service.clock().today_date();
+    emit_schedule_updated(&app, &today);
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn sync_demands(
+    service: State<'_, SharedService>,
+) -> Result<Vec<DemandItemDto>, CommandError> {
+    service.sync_demands().await.map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn list_demand_queue(
+    service: State<'_, SharedService>,
+    include_done: Option<bool>,
+) -> Result<Vec<DemandItemDto>, CommandError> {
+    service
+        .list_demand_queue(include_done.unwrap_or(false))
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn draft_demand_replies(
+    service: State<'_, SharedService>,
+    demand_id: String,
+) -> Result<DemandReplyDraftsDto, CommandError> {
+    service
+        .draft_demand_replies(&demand_id)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn send_demand_reply(
+    service: State<'_, SharedService>,
+    demand_id: String,
+    text: String,
+) -> Result<DeliveryResultDto, CommandError> {
+    service
+        .send_demand_reply(&demand_id, &text)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn update_demand_status(
+    service: State<'_, SharedService>,
+    demand_id: String,
+    status: DemandStatus,
+) -> Result<DemandItemDto, CommandError> {
+    service
+        .update_demand_status(&demand_id, status)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn sync_tasks(
+    service: State<'_, SharedService>,
+) -> Result<Vec<TaskItemDto>, CommandError> {
+    service.sync_tasks().await.map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn list_tasks(service: State<'_, SharedService>) -> Result<Vec<TaskItemDto>, CommandError> {
+    service.list_tasks().map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn auto_correlate_tasks(
+    service: State<'_, SharedService>,
+) -> Result<Vec<TaskCorrelationDto>, CommandError> {
+    service.auto_correlate_tasks().map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn link_task_correlation(
+    service: State<'_, SharedService>,
+    source_task_id: String,
+    target_task_id: String,
+) -> Result<TaskCorrelationDto, CommandError> {
+    service
+        .link_task_correlation(&source_task_id, &target_task_id)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn unlink_task_correlation(
+    service: State<'_, SharedService>,
+    source_task_id: String,
+    target_task_id: String,
+) -> Result<(), CommandError> {
+    service
+        .unlink_task_correlation(&source_task_id, &target_task_id)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn bind_task_to_block(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    block_id: String,
+    task_id: Option<String>,
+) -> Result<Vec<ScheduleBlockDto>, CommandError> {
+    let blocks = service
+        .bind_task_to_block(&block_id, task_id.as_deref())
+        .map_err(CommandError::from)?;
+    let today = service.clock().today_date();
+    emit_schedule_updated(&app, &today);
+    if let Ok(state) = service.get_bootstrap_state() {
+        emit_timer_tick(&app, &TimerTickEvent::from(&state.timer));
+    }
+    Ok(blocks)
+}
+
+#[tauri::command]
+pub async fn triage_tasks_ai(
+    service: State<'_, SharedService>,
+) -> Result<TaskTriageResultDto, CommandError> {
+    service.triage_tasks_ai().await.map_err(CommandError::from)
 }

@@ -5,7 +5,10 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::application::error::AppError;
-use crate::domain::{CalendarSlotStatus, Holiday, RsvpStatus};
+use crate::domain::{
+    CalendarSlotStatus, DemandUrgency, Holiday, PipelineStatus, RsvpStatus, TaskProviderKind,
+    TaskStatus, TaskType,
+};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -97,21 +100,38 @@ pub trait CalendarProvider: Send + Sync {
     }
 }
 
-/// Stub trait for v0.3.0 Slack/Teams/Discord/Email messaging connectors.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FetchedDemand {
+    pub external_id: String,
+    pub channel_id: Option<String>,
+    pub thread_ts: Option<String>,
+    pub requester: String,
+    pub channel_label: Option<String>,
+    pub raw_preview: String,
+    pub urgency_flag: DemandUrgency,
+    pub received_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FetchedTask {
+    pub provider: TaskProviderKind,
+    pub external_id: String,
+    pub task_type: TaskType,
+    pub title: String,
+    pub url: String,
+    pub pipeline_status: Option<PipelineStatus>,
+    pub priority: Option<String>,
+    pub due_at: Option<String>,
+    pub status: TaskStatus,
+}
+
+/// Messaging connector port (Slack in v0.3.0).
 pub trait MessagingProvider: Send + Sync {
     fn poll_demands<'a>(
         &'a self,
         _account_id: &'a str,
         _since_utc: DateTime<Utc>,
-    ) -> BoxFuture<'a, Result<Vec<serde_json::Value>, AppError>> {
-        Box::pin(async { Err(AppError::UnsupportedInMilestone("v0.3.0")) })
-    }
-
-    fn fetch_thread_context<'a>(
-        &'a self,
-        _account_id: &'a str,
-        _thread_id: &'a str,
-    ) -> BoxFuture<'a, Result<Vec<serde_json::Value>, AppError>> {
+    ) -> BoxFuture<'a, Result<Vec<FetchedDemand>, AppError>> {
         Box::pin(async { Err(AppError::UnsupportedInMilestone("v0.3.0")) })
     }
 
@@ -119,27 +139,20 @@ pub trait MessagingProvider: Send + Sync {
         &'a self,
         _account_id: &'a str,
         _channel_id: &'a str,
-        _thread_ts: &'a str,
+        _thread_ts: Option<&'a str>,
         _text: &'a str,
-    ) -> BoxFuture<'a, Result<(), AppError>> {
+    ) -> BoxFuture<'a, Result<Option<String>, AppError>> {
         Box::pin(async { Err(AppError::UnsupportedInMilestone("v0.3.0")) })
     }
 }
 
-/// Stub trait for v0.3.0 GitLab/GitHub/ClickUp task connectors.
+/// Task connector port (GitLab / GitHub / ClickUp in v0.3.0).
 pub trait TaskProvider: Send + Sync {
     fn fetch_assigned_tasks<'a>(
         &'a self,
         _account_id: &'a str,
-    ) -> BoxFuture<'a, Result<Vec<serde_json::Value>, AppError>> {
-        Box::pin(async { Err(AppError::UnsupportedInMilestone("v0.3.0")) })
-    }
-
-    fn get_task_details<'a>(
-        &'a self,
-        _account_id: &'a str,
-        _external_id: &'a str,
-    ) -> BoxFuture<'a, Result<serde_json::Value, AppError>> {
+        _base_url: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<Vec<FetchedTask>, AppError>> {
         Box::pin(async { Err(AppError::UnsupportedInMilestone("v0.3.0")) })
     }
 }

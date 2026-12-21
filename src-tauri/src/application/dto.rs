@@ -2,17 +2,20 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
+use crate::application::ports::RsvpChoice;
 use crate::domain::{
     AiAgentSkill, BackupOvertimeItem, BackupSessionItem, BackupWellnessItem, BlockSource,
-    BlockStatus, BlockType, CalendarSlot, CalendarSlotStatus, DndState, Holiday, HolidayScope,
-    HolidaySource, ImportMode, LocalAiConfig, LocalAiHealth, LocalAiProviderKind, Locale,
-    MonitorRect, OvertimeLog, RsvpStatus, ScheduleBlock, ThemeMode, TimerRunState, TimerSnapshot,
-    WellnessSnapshot, WidgetBounds, WorkdaySession, WorkdaySettings, WorkdayStatus,
+    BlockStatus, BlockType, CalendarSlot, CalendarSlotStatus, DemandReplyOption, DemandStatus,
+    DemandUrgency, DndState, Holiday, HolidayScope, HolidaySource, ImportMode, LocalAiConfig,
+    LocalAiHealth, LocalAiProviderKind, Locale, MonitorRect, OvertimeLog, PipelineStatus,
+    RsvpStatus, ScheduleBlock, TaskProviderKind, TaskRankItem, TaskStatus, TaskType, ThemeMode,
+    TimerRunState, TimerSnapshot, WellnessSnapshot, WidgetBounds, WorkdaySession, WorkdaySettings,
+    WorkdayStatus,
 };
 use crate::infrastructure::db::{
-    AccountRecord, AiSkillRecord, CalendarSlotRecord, HolidayRecord, LocalAiSettingsRecord,
-    OvertimeLogRecord, ScheduleBlockRecord, SettingsRecord, WellnessDailyLogRecord,
-    WorkdaySessionRecord,
+    AccountRecord, AiSkillRecord, CalendarSlotRecord, DemandItemRecord, HolidayRecord,
+    LocalAiSettingsRecord, OvertimeLogRecord, ScheduleBlockRecord, SettingsRecord,
+    TaskCorrelationRecord, TaskItemRecord, WellnessDailyLogRecord, WorkdaySessionRecord,
 };
 
 pub fn fmt_utc_iso(dt: DateTime<Utc>) -> String {
@@ -103,10 +106,11 @@ pub struct AccountDto {
     pub auth_status: AccountAuthStatus,
     pub is_enabled: bool,
     pub last_synced_at: Option<String>,
+    pub write_enabled: bool,
 }
 
-impl From<AccountRecord> for AccountDto {
-    fn from(r: AccountRecord) -> Self {
+impl AccountDto {
+    pub fn from_record(r: AccountRecord, write_enabled: bool) -> Self {
         Self {
             id: r.id,
             provider: AccountProvider::from_db(&r.provider),
@@ -115,7 +119,14 @@ impl From<AccountRecord> for AccountDto {
             auth_status: AccountAuthStatus::from_db(&r.auth_status),
             is_enabled: r.is_enabled,
             last_synced_at: r.last_synced_at,
+            write_enabled,
         }
+    }
+}
+
+impl From<AccountRecord> for AccountDto {
+    fn from(r: AccountRecord) -> Self {
+        Self::from_record(r, false)
     }
 }
 
@@ -734,4 +745,156 @@ pub fn release_channel_from_version(version: &str) -> &'static str {
     } else {
         "official"
     }
+}
+
+// --- v0.3.0 Integration, Task & Demand DTOs ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ConnectPatInput {
+    pub provider: String,
+    pub label: String,
+    pub base_url: Option<String>,
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ExternalCalendarEventDraft {
+    pub account_id: String,
+    pub workday_date: String,
+    pub title: String,
+    pub start_time: String,
+    pub duration_min: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RsvpCalendarInput {
+    pub slot_id: String,
+    pub rsvp: RsvpChoice,
+    pub notify_organizer: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RsvpCalendarResultDto {
+    pub slot_id: String,
+    pub rsvp_status: RsvpStatus,
+    pub notified_organizer: bool,
+    pub external_synced: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TaskItemDto {
+    pub id: String,
+    pub account_id: String,
+    pub provider: TaskProviderKind,
+    pub external_id: String,
+    pub task_type: TaskType,
+    pub title: String,
+    pub url: String,
+    pub pipeline_status: Option<PipelineStatus>,
+    pub priority: Option<String>,
+    pub due_at: Option<String>,
+    pub status: TaskStatus,
+    pub synced_at: String,
+    pub correlated_task_ids: Vec<String>,
+}
+
+impl TaskItemDto {
+    pub fn from_record(r: TaskItemRecord, correlated_task_ids: Vec<String>) -> Self {
+        Self {
+            id: r.id,
+            account_id: r.account_id,
+            provider: TaskProviderKind::from_str(&r.provider).unwrap_or(TaskProviderKind::Github),
+            external_id: r.external_id,
+            task_type: TaskType::from_str(&r.task_type).unwrap_or(TaskType::Task),
+            title: r.title,
+            url: r.url,
+            pipeline_status: r
+                .pipeline_status
+                .as_deref()
+                .and_then(|s| PipelineStatus::from_str(s).ok()),
+            priority: r.priority,
+            due_at: r.due_at,
+            status: TaskStatus::from_str(&r.status).unwrap_or(TaskStatus::Open),
+            synced_at: r.synced_at,
+            correlated_task_ids,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TaskCorrelationDto {
+    pub source_task_id: String,
+    pub target_task_id: String,
+    pub correlation_source: String,
+    pub confidence: Option<f64>,
+    pub created_at: String,
+}
+
+impl From<TaskCorrelationRecord> for TaskCorrelationDto {
+    fn from(r: TaskCorrelationRecord) -> Self {
+        Self {
+            source_task_id: r.source_task_id,
+            target_task_id: r.target_task_id,
+            correlation_source: r.correlation_source,
+            confidence: r.confidence,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TaskTriageResultDto {
+    pub source: String, // "local_ai" | "deterministic_fallback"
+    pub ranked: Vec<TaskRankItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DemandItemDto {
+    pub id: String,
+    pub account_id: String,
+    pub external_id: String,
+    pub channel_id: Option<String>,
+    pub thread_ts: Option<String>,
+    pub requester: String,
+    pub channel_label: Option<String>,
+    pub raw_preview: String,
+    pub ai_summary: Option<String>,
+    pub urgency_flag: DemandUrgency,
+    pub received_at: String,
+    pub status: DemandStatus,
+    pub resolved_at: Option<String>,
+}
+
+impl From<DemandItemRecord> for DemandItemDto {
+    fn from(r: DemandItemRecord) -> Self {
+        Self {
+            id: r.id,
+            account_id: r.account_id,
+            external_id: r.external_id,
+            channel_id: r.channel_id,
+            thread_ts: r.thread_ts,
+            requester: r.requester,
+            channel_label: r.channel_label,
+            raw_preview: r.raw_preview,
+            ai_summary: r.ai_summary,
+            urgency_flag: DemandUrgency::from_str(&r.urgency_flag).unwrap_or(DemandUrgency::Normal),
+            received_at: r.received_at,
+            status: DemandStatus::from_str(&r.status).unwrap_or(DemandStatus::Queued),
+            resolved_at: r.resolved_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DemandReplyDraftsDto {
+    pub demand_id: String,
+    pub source: String, // "local_ai" | "deterministic_fallback"
+    pub options: Vec<DemandReplyOption>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DeliveryResultDto {
+    pub demand_id: String,
+    pub delivered: bool,
+    pub message_ts: Option<String>,
 }

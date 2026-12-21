@@ -111,6 +111,15 @@ impl TimerEngine {
         self.next_hint = next_hint;
     }
 
+    pub fn update_active_block_title(&mut self, block_id: &str, title: String) -> bool {
+        if self.active_block_id.as_deref() == Some(block_id) {
+            self.active_block_title = Some(title);
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn active_block_id(&self) -> Option<&str> {
         self.active_block_id.as_deref()
     }
