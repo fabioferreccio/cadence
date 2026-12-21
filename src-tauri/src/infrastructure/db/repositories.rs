@@ -1,0 +1,732 @@
+use chrono::Utc;
+use rusqlite::{params, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+use crate::infrastructure::db::connection::{Database, DbError};
+
+fn now_utc_iso() -> String {
+    Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SettingsRecord {
+    pub start_time: String,
+    pub end_time: String,
+    pub workdays_csv: String,
+    pub max_overtime_min: i64,
+    pub country_code: String,
+    pub pomodoro_min: i64,
+    pub short_break_min: i64,
+    pub long_break_min: i64,
+    pub cycles_before_long: i64,
+    pub water_goal_cups: i64,
+    pub water_cup_ml: i64,
+    pub stretch_goal_count: i64,
+    pub stretch_interval_min: i64,
+    pub bundle_micro_breaks: bool,
+    pub coffee_time: String,
+    pub coffee_enabled: bool,
+    pub lunch_time: String,
+    pub lunch_duration_min: i64,
+    pub lunch_tolerance_min: i64,
+    pub snack_time: String,
+    pub snack_enabled: bool,
+    pub auto_dnd_meetings: bool,
+    pub tier3_break_overlay: bool,
+    pub widget_fade_idle: bool,
+    pub theme: String,
+    pub locale: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkdaySessionRecord {
+    pub workday_date: String,
+    pub status: String,
+    pub clock_in_at: Option<String>,
+    pub lunch_out_at: Option<String>,
+    pub lunch_in_at: Option<String>,
+    pub clock_out_at: Option<String>,
+    pub target_work_min: i64,
+    pub actual_work_min: i64,
+    pub lunch_delta_min: i64,
+    pub sleep_gap_min: i64,
+    pub balance_min: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WellnessDailyLogRecord {
+    pub workday_date: String,
+    pub water_cups: i64,
+    pub water_goal: i64,
+    pub stretch_count: i64,
+    pub stretch_goal: i64,
+    pub pomodoros_done: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OvertimeLogRecord {
+    pub id: String,
+    pub workday_date: String,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+    pub minutes_logged: i64,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AccountRecord {
+    pub id: String,
+    pub provider: String,
+    pub label: String,
+    pub base_url: Option<String>,
+    pub auth_status: String,
+    pub is_enabled: bool,
+    pub last_synced_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CalendarSlotRecord {
+    pub id: String,
+    pub account_id: String,
+    pub external_id: String,
+    pub title: String,
+    pub start_at: String,
+    pub end_at: String,
+    pub status: String,
+    pub rsvp_status: String,
+    pub hidden_locally: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ScheduleBlockRecord {
+    pub id: String,
+    pub workday_date: String,
+    pub title: String,
+    pub block_type: String,
+    pub task_id: Option<String>,
+    pub calendar_slot_id: Option<String>,
+    pub start_at: String,
+    pub end_at: String,
+    pub status: String,
+    pub source: String,
+}
+
+pub struct SettingsRepo {
+    db: Database,
+}
+
+impl SettingsRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    pub fn get(&self) -> Result<SettingsRecord, DbError> {
+        let conn = self.db.lock()?;
+        let row = conn.query_row(
+            "SELECT start_time, end_time, workdays_csv, max_overtime_min, country_code,
+                    pomodoro_min, short_break_min, long_break_min, cycles_before_long,
+                    water_goal_cups, water_cup_ml, stretch_goal_count, stretch_interval_min,
+                    bundle_micro_breaks, coffee_time, coffee_enabled, lunch_time,
+                    lunch_duration_min, lunch_tolerance_min, snack_time, snack_enabled,
+                    auto_dnd_meetings, tier3_break_overlay, widget_fade_idle, theme, locale
+             FROM workday_settings
+             WHERE id = 1",
+            [],
+            |r| {
+                Ok(SettingsRecord {
+                    start_time: r.get(0)?,
+                    end_time: r.get(1)?,
+                    workdays_csv: r.get(2)?,
+                    max_overtime_min: r.get(3)?,
+                    country_code: r.get(4)?,
+                    pomodoro_min: r.get(5)?,
+                    short_break_min: r.get(6)?,
+                    long_break_min: r.get(7)?,
+                    cycles_before_long: r.get(8)?,
+                    water_goal_cups: r.get(9)?,
+                    water_cup_ml: r.get(10)?,
+                    stretch_goal_count: r.get(11)?,
+                    stretch_interval_min: r.get(12)?,
+                    bundle_micro_breaks: r.get::<_, i64>(13)? != 0,
+                    coffee_time: r.get(14)?,
+                    coffee_enabled: r.get::<_, i64>(15)? != 0,
+                    lunch_time: r.get(16)?,
+                    lunch_duration_min: r.get(17)?,
+                    lunch_tolerance_min: r.get(18)?,
+                    snack_time: r.get(19)?,
+                    snack_enabled: r.get::<_, i64>(20)? != 0,
+                    auto_dnd_meetings: r.get::<_, i64>(21)? != 0,
+                    tier3_break_overlay: r.get::<_, i64>(22)? != 0,
+                    widget_fade_idle: r.get::<_, i64>(23)? != 0,
+                    theme: r.get(24)?,
+                    locale: r.get(25)?,
+                })
+            },
+        )?;
+        Ok(row)
+    }
+
+    pub fn save(&self, s: &SettingsRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "UPDATE workday_settings SET
+               start_time = ?1,
+               end_time = ?2,
+               workdays_csv = ?3,
+               max_overtime_min = ?4,
+               country_code = ?5,
+               pomodoro_min = ?6,
+               short_break_min = ?7,
+               long_break_min = ?8,
+               cycles_before_long = ?9,
+               water_goal_cups = ?10,
+               water_cup_ml = ?11,
+               stretch_goal_count = ?12,
+               stretch_interval_min = ?13,
+               bundle_micro_breaks = ?14,
+               coffee_time = ?15,
+               coffee_enabled = ?16,
+               lunch_time = ?17,
+               lunch_duration_min = ?18,
+               lunch_tolerance_min = ?19,
+               snack_time = ?20,
+               snack_enabled = ?21,
+               auto_dnd_meetings = ?22,
+               tier3_break_overlay = ?23,
+               widget_fade_idle = ?24,
+               theme = ?25,
+               locale = ?26
+             WHERE id = 1",
+            params![
+                s.start_time,
+                s.end_time,
+                s.workdays_csv,
+                s.max_overtime_min,
+                s.country_code,
+                s.pomodoro_min,
+                s.short_break_min,
+                s.long_break_min,
+                s.cycles_before_long,
+                s.water_goal_cups,
+                s.water_cup_ml,
+                s.stretch_goal_count,
+                s.stretch_interval_min,
+                i64::from(s.bundle_micro_breaks),
+                s.coffee_time,
+                i64::from(s.coffee_enabled),
+                s.lunch_time,
+                s.lunch_duration_min,
+                s.lunch_tolerance_min,
+                s.snack_time,
+                i64::from(s.snack_enabled),
+                i64::from(s.auto_dnd_meetings),
+                i64::from(s.tier3_break_overlay),
+                i64::from(s.widget_fade_idle),
+                s.theme,
+                s.locale,
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+pub struct TimecardRepo {
+    db: Database,
+}
+
+impl TimecardRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    pub fn get_session(&self, workday_date: &str) -> Result<Option<WorkdaySessionRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT workday_date, status, clock_in_at, lunch_out_at, lunch_in_at, clock_out_at,
+                        target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min
+                 FROM workday_sessions
+                 WHERE workday_date = ?1",
+                params![workday_date],
+                |r| {
+                    Ok(WorkdaySessionRecord {
+                        workday_date: r.get(0)?,
+                        status: r.get(1)?,
+                        clock_in_at: r.get(2)?,
+                        lunch_out_at: r.get(3)?,
+                        lunch_in_at: r.get(4)?,
+                        clock_out_at: r.get(5)?,
+                        target_work_min: r.get(6)?,
+                        actual_work_min: r.get(7)?,
+                        lunch_delta_min: r.get(8)?,
+                        sleep_gap_min: r.get(9)?,
+                        balance_min: r.get(10)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn upsert_session(&self, session: &WorkdaySessionRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO workday_sessions (
+               workday_date, status, clock_in_at, lunch_out_at, lunch_in_at, clock_out_at,
+               target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT(workday_date) DO UPDATE SET
+               status = excluded.status,
+               clock_in_at = excluded.clock_in_at,
+               lunch_out_at = excluded.lunch_out_at,
+               lunch_in_at = excluded.lunch_in_at,
+               clock_out_at = excluded.clock_out_at,
+               target_work_min = excluded.target_work_min,
+               actual_work_min = excluded.actual_work_min,
+               lunch_delta_min = excluded.lunch_delta_min,
+               sleep_gap_min = excluded.sleep_gap_min,
+               balance_min = excluded.balance_min",
+            params![
+                session.workday_date,
+                session.status,
+                session.clock_in_at,
+                session.lunch_out_at,
+                session.lunch_in_at,
+                session.clock_out_at,
+                session.target_work_min,
+                session.actual_work_min,
+                session.lunch_delta_min,
+                session.sleep_gap_min,
+                session.balance_min,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_wellness(
+        &self,
+        workday_date: &str,
+    ) -> Result<Option<WellnessDailyLogRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT workday_date, water_cups, water_goal, stretch_count, stretch_goal, pomodoros_done
+                 FROM wellness_daily_logs
+                 WHERE workday_date = ?1",
+                params![workday_date],
+                |r| {
+                    Ok(WellnessDailyLogRecord {
+                        workday_date: r.get(0)?,
+                        water_cups: r.get(1)?,
+                        water_goal: r.get(2)?,
+                        stretch_count: r.get(3)?,
+                        stretch_goal: r.get(4)?,
+                        pomodoros_done: r.get(5)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn upsert_wellness(&self, log: &WellnessDailyLogRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO wellness_daily_logs (
+               workday_date, water_cups, water_goal, stretch_count, stretch_goal, pomodoros_done
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(workday_date) DO UPDATE SET
+               water_cups = excluded.water_cups,
+               water_goal = excluded.water_goal,
+               stretch_count = excluded.stretch_count,
+               stretch_goal = excluded.stretch_goal,
+               pomodoros_done = excluded.pomodoros_done",
+            params![
+                log.workday_date,
+                log.water_cups,
+                log.water_goal,
+                log.stretch_count,
+                log.stretch_goal,
+                log.pomodoros_done,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn insert_overtime_log(&self, log: &OvertimeLogRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO overtime_logs (id, workday_date, started_at, ended_at, minutes_logged, reason)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                log.id,
+                log.workday_date,
+                log.started_at,
+                log.ended_at,
+                log.minutes_logged,
+                log.reason,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_overtime_logs(
+        &self,
+        workday_date: &str,
+    ) -> Result<Vec<OvertimeLogRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, workday_date, started_at, ended_at, minutes_logged, reason
+             FROM overtime_logs
+             WHERE workday_date = ?1
+             ORDER BY started_at ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![workday_date], |r| {
+                Ok(OvertimeLogRecord {
+                    id: r.get(0)?,
+                    workday_date: r.get(1)?,
+                    started_at: r.get(2)?,
+                    ended_at: r.get(3)?,
+                    minutes_logged: r.get(4)?,
+                    reason: r.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+}
+
+pub struct AccountRepo {
+    db: Database,
+}
+
+impl AccountRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    pub fn list(&self) -> Result<Vec<AccountRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, provider, label, base_url, auth_status, is_enabled, last_synced_at
+             FROM accounts
+             ORDER BY label ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(AccountRecord {
+                    id: r.get(0)?,
+                    provider: r.get(1)?,
+                    label: r.get(2)?,
+                    base_url: r.get(3)?,
+                    auth_status: r.get(4)?,
+                    is_enabled: r.get::<_, i64>(5)? != 0,
+                    last_synced_at: r.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn get(&self, id: &str) -> Result<Option<AccountRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT id, provider, label, base_url, auth_status, is_enabled, last_synced_at
+                 FROM accounts WHERE id = ?1",
+                params![id],
+                |r| {
+                    Ok(AccountRecord {
+                        id: r.get(0)?,
+                        provider: r.get(1)?,
+                        label: r.get(2)?,
+                        base_url: r.get(3)?,
+                        auth_status: r.get(4)?,
+                        is_enabled: r.get::<_, i64>(5)? != 0,
+                        last_synced_at: r.get(6)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn upsert(&self, account: &AccountRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO accounts (id, provider, label, base_url, auth_status, is_enabled, last_synced_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(id) DO UPDATE SET
+               provider = excluded.provider,
+               label = excluded.label,
+               base_url = excluded.base_url,
+               auth_status = excluded.auth_status,
+               is_enabled = excluded.is_enabled,
+               last_synced_at = excluded.last_synced_at",
+            params![
+                account.id,
+                account.provider,
+                account.label,
+                account.base_url,
+                account.auth_status,
+                i64::from(account.is_enabled),
+                account.last_synced_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_sync_status(
+        &self,
+        id: &str,
+        auth_status: &str,
+        last_synced_at: Option<&str>,
+    ) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "UPDATE accounts SET auth_status = ?1, last_synced_at = COALESCE(?2, last_synced_at) WHERE id = ?3",
+            params![auth_status, last_synced_at, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete(&self, id: &str) -> Result<usize, DbError> {
+        let conn = self.db.lock()?;
+        let affected = conn.execute("DELETE FROM accounts WHERE id = ?1", params![id])?;
+        Ok(affected)
+    }
+}
+
+pub struct CalendarSlotRepo {
+    db: Database,
+}
+
+impl CalendarSlotRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    /// Idempotent upsert keyed by UNIQUE(account_id, external_id), preserving hidden_locally.
+    pub fn upsert(&self, slot: &CalendarSlotRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO calendar_slots (
+               id, account_id, external_id, title, start_at, end_at, status, rsvp_status, hidden_locally
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(account_id, external_id) DO UPDATE SET
+               title = excluded.title,
+               start_at = excluded.start_at,
+               end_at = excluded.end_at,
+               status = excluded.status,
+               rsvp_status = excluded.rsvp_status",
+            params![
+                slot.id,
+                slot.account_id,
+                slot.external_id,
+                slot.title,
+                slot.start_at,
+                slot.end_at,
+                slot.status,
+                slot.rsvp_status,
+                i64::from(slot.hidden_locally),
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_hidden_locally(&self, id: &str, hidden: bool) -> Result<usize, DbError> {
+        let conn = self.db.lock()?;
+        let affected = conn.execute(
+            "UPDATE calendar_slots SET hidden_locally = ?1 WHERE id = ?2",
+            params![i64::from(hidden), id],
+        )?;
+        Ok(affected)
+    }
+
+    pub fn list_for_range(
+        &self,
+        start_utc: &str,
+        end_utc: &str,
+        include_hidden: bool,
+    ) -> Result<Vec<CalendarSlotRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let sql = if include_hidden {
+            "SELECT id, account_id, external_id, title, start_at, end_at, status, rsvp_status, hidden_locally
+             FROM calendar_slots
+             WHERE end_at > ?1 AND start_at < ?2
+             ORDER BY start_at ASC"
+        } else {
+            "SELECT id, account_id, external_id, title, start_at, end_at, status, rsvp_status, hidden_locally
+             FROM calendar_slots
+             WHERE hidden_locally = 0 AND end_at > ?1 AND start_at < ?2
+             ORDER BY start_at ASC"
+        };
+        let mut stmt = conn.prepare(sql)?;
+        let rows = stmt
+            .query_map(params![start_utc, end_utc], |r| {
+                Ok(CalendarSlotRecord {
+                    id: r.get(0)?,
+                    account_id: r.get(1)?,
+                    external_id: r.get(2)?,
+                    title: r.get(3)?,
+                    start_at: r.get(4)?,
+                    end_at: r.get(5)?,
+                    status: r.get(6)?,
+                    rsvp_status: r.get(7)?,
+                    hidden_locally: r.get::<_, i64>(8)? != 0,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+}
+
+pub struct ScheduleBlockRepo {
+    db: Database,
+}
+
+impl ScheduleBlockRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    pub fn list_for_date(&self, workday_date: &str) -> Result<Vec<ScheduleBlockRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, workday_date, title, block_type, task_id, calendar_slot_id,
+                    start_at, end_at, status, source
+             FROM schedule_blocks
+             WHERE workday_date = ?1
+             ORDER BY start_at ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![workday_date], |r| {
+                Ok(ScheduleBlockRecord {
+                    id: r.get(0)?,
+                    workday_date: r.get(1)?,
+                    title: r.get(2)?,
+                    block_type: r.get(3)?,
+                    task_id: r.get(4)?,
+                    calendar_slot_id: r.get(5)?,
+                    start_at: r.get(6)?,
+                    end_at: r.get(7)?,
+                    status: r.get(8)?,
+                    source: r.get(9)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// Replaces planned deterministic blocks while preserving manual/local events and completed/active history.
+    pub fn replace_deterministic_for_date(
+        &self,
+        workday_date: &str,
+        blocks: &[ScheduleBlockRecord],
+    ) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        let tx = conn.unchecked_transaction()?;
+        tx.execute(
+            "DELETE FROM schedule_blocks
+             WHERE workday_date = ?1
+               AND source = 'deterministic'
+               AND status = 'planned'",
+            params![workday_date],
+        )?;
+        for b in blocks {
+            tx.execute(
+                "INSERT INTO schedule_blocks (
+                   id, workday_date, title, block_type, task_id, calendar_slot_id,
+                   start_at, end_at, status, source
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(id) DO UPDATE SET
+                   title = excluded.title,
+                   start_at = excluded.start_at,
+                   end_at = excluded.end_at,
+                   status = excluded.status",
+                params![
+                    b.id,
+                    b.workday_date,
+                    b.title,
+                    b.block_type,
+                    b.task_id,
+                    b.calendar_slot_id,
+                    b.start_at,
+                    b.end_at,
+                    b.status,
+                    b.source,
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn insert(&self, block: &ScheduleBlockRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO schedule_blocks (
+               id, workday_date, title, block_type, task_id, calendar_slot_id,
+               start_at, end_at, status, source
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                block.id,
+                block.workday_date,
+                block.title,
+                block.block_type,
+                block.task_id,
+                block.calendar_slot_id,
+                block.start_at,
+                block.end_at,
+                block.status,
+                block.source,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_status(&self, id: &str, status: &str) -> Result<usize, DbError> {
+        let conn = self.db.lock()?;
+        let affected = conn.execute(
+            "UPDATE schedule_blocks SET status = ?1 WHERE id = ?2",
+            params![status, id],
+        )?;
+        Ok(affected)
+    }
+}
+
+pub struct UiPrefRepo {
+    db: Database,
+}
+
+impl UiPrefRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    pub fn get(&self, key: &str) -> Result<Option<String>, DbError> {
+        let conn = self.db.lock()?;
+        let val = conn
+            .query_row(
+                "SELECT value FROM ui_preferences WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(val)
+    }
+
+    pub fn set(&self, key: &str, value: &str) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO ui_preferences (key, value, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET
+               value = excluded.value,
+               updated_at = excluded.updated_at",
+            params![key, value, now_utc_iso()],
+        )?;
+        Ok(())
+    }
+}
