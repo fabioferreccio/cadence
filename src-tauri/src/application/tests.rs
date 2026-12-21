@@ -230,3 +230,35 @@ async fn service_end_to_end_timecard_wellness_overtime_and_sleep_gap() {
     assert!(!secrets.contains_key(&format!("oauth:{}:access_token", oauth_acc.id)));
     assert!(!secrets.contains_key(&format!("oauth:{}:refresh_token", oauth_acc.id)));
 }
+
+#[test]
+fn sleep_gap_lunch_or_break_persists_after_lunch_out_and_in() {
+    let clock = Arc::new(FakeClock::new(utc(9, 0, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let stub = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let svc = build_service(clock.clone(), secrets, stub.clone(), stub);
+
+    svc.punch_timecard(TimecardPunch::ClockIn).unwrap();
+    clock.set_now_utc(utc(12, 0, 0));
+    svc.punch_timecard(TimecardPunch::LunchOut).unwrap();
+    clock.set_now_utc(utc(13, 0, 0));
+    svc.punch_timecard(TimecardPunch::LunchIn).unwrap();
+
+    let resolved = svc
+        .resolve_sleep_gap(SleepGapResolution::LunchOrBreak, 30)
+        .unwrap();
+    assert_eq!(resolved.lunch_actual_min, 90);
+    assert_eq!(resolved.lunch_delta_min, 30);
+
+    // Reload via bootstrap (regression guard for P1 #1)
+    let reloaded = svc.get_bootstrap_state().unwrap().session;
+    assert_eq!(reloaded.lunch_actual_min, 90);
+    assert_eq!(reloaded.lunch_delta_min, 30);
+    assert_eq!(
+        reloaded.expected_exit_at.as_deref(),
+        Some("2026-05-11T18:30:00Z")
+    );
+}

@@ -446,15 +446,16 @@ pub fn session_from_record(
     settings: &WorkdaySettings,
     overtime_authorized_min: i64,
 ) -> WorkdaySession {
+    let from_delta = (settings.lunch_duration_min + r.lunch_delta_min).max(0);
     let lunch_actual_min = if r.lunch_out_at.is_some() && r.lunch_in_at.is_some() {
         let out_dt = r.lunch_out_at.as_deref().and_then(parse_utc_iso);
         let in_dt = r.lunch_in_at.as_deref().and_then(parse_utc_iso);
         match (out_dt, in_dt) {
-            (Some(o), Some(i)) => (i - o).num_minutes().max(0),
-            _ => (settings.lunch_duration_min + r.lunch_delta_min).max(0),
+            (Some(o), Some(i)) => (i - o).num_minutes().max(0).max(from_delta),
+            _ => from_delta,
         }
     } else if r.lunch_delta_min != 0 {
-        (settings.lunch_duration_min + r.lunch_delta_min).max(0)
+        from_delta
     } else {
         0
     };

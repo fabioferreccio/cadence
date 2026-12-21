@@ -180,7 +180,7 @@ function CadenceShell() {
   };
 
   const handleToggleDnd = () => {
-    setManualDnd.mutate(!state.dnd.active);
+    setManualDnd.mutate(!state.dnd.manual_enabled);
   };
 
   const handleToggleMiniWidgetPreview = () => {

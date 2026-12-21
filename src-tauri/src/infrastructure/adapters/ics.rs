@@ -224,10 +224,31 @@ impl IcsFeedAdapter {
             let path = url.to_file_path().map_err(|_| {
                 AppError::Validation("file URL cannot be converted to path".to_string())
             })?;
+            let is_ics = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("ics"))
+                .unwrap_or(false);
+            if !is_ics {
+                return Err(AppError::Validation(
+                    "local calendar source must use a .ics file extension".to_string(),
+                ));
+            }
             std::fs::read_to_string(&path)
                 .map_err(|e| AppError::Provider(format!("failed to read local ICS file: {e}")))
         } else {
-            std::fs::read_to_string(source)
+            let path = std::path::Path::new(source);
+            let is_ics = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("ics"))
+                .unwrap_or(false);
+            if !is_ics {
+                return Err(AppError::Validation(
+                    "local calendar source must use a .ics file extension".to_string(),
+                ));
+            }
+            std::fs::read_to_string(path)
                 .map_err(|e| AppError::Provider(format!("failed to read local ICS file: {e}")))
         }
     }

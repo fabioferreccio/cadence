@@ -146,7 +146,6 @@ export function ConnectionsCard({
         <div
           className="flex items-center justify-between rounded-xl border border-dashed px-3 py-2 text-[11px] opacity-70"
           style={{ borderColor: 'var(--border-strong)', color: 'var(--muted)' }}
-          aria-disabled="true"
         >
           <span className="inline-flex items-center gap-2">
             <span
@@ -161,7 +160,6 @@ export function ConnectionsCard({
         <div
           className="flex items-center justify-between rounded-xl border border-dashed px-3 py-2 text-[11px] opacity-70"
           style={{ borderColor: 'var(--border-strong)', color: 'var(--muted)' }}
-          aria-disabled="true"
         >
           <span className="inline-flex items-center gap-2">
             <span
