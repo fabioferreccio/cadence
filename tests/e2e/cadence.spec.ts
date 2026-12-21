@@ -516,3 +516,184 @@ test.describe('Cadence v0.2.0 E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test.describe('Cadence v0.3.0 E2E', () => {
+  test('11. verifies Demand Hub Slack FIFO ordering and Human-in-the-Loop AI reply send with zero errors', async ({
+    page,
+  }) => {
+    // Arrange
+    const consoleErrors: string[] = [];
+    const failedUrls: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} [${msg.location().url}]`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) failedUrls.push(`${res.status()} ${res.url()}`);
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+
+    // Act — verify FIFO order (#1 @maria before #2 @carlos)
+    const fifoList = page.getByTestId('slack-fifo-list');
+    await expect(fifoList).toBeVisible();
+    const items = fifoList.getByRole('listitem');
+    const firstItemText = (await items.nth(0).textContent()) ?? '';
+    const secondItemText = (await items.nth(1).textContent()) ?? '';
+
+    // Open Human-in-the-Loop AI reply drawer on @maria's demand
+    const mariaCard = page.getByTestId('demand-card-dem-1');
+    await mariaCard.getByRole('button', { name: 'Reply / AI Options' }).click();
+    const drawer = mariaCard.getByTestId('reply-drawer-dem-1');
+    await expect(drawer).toBeVisible();
+
+    // Select draft option, edit text, and explicitly click Send to Slack
+    await drawer.getByRole('button', { name: 'Technical Update' }).click();
+    const textarea = drawer.getByRole('textbox');
+    const draftText = await textarea.inputValue();
+    await textarea.fill(`${draftText} — ETA 15m.`);
+    await drawer.getByRole('button', { name: 'Send to Slack' }).click();
+
+    const slackNotice = page.getByTestId('slack-notice');
+    await expect(slackNotice).toBeVisible();
+
+    // Assert
+    expect(firstItemText).toContain('#1');
+    expect(firstItemText).toContain('@maria');
+    expect(secondItemText).toContain('#2');
+    expect(secondItemText).toContain('@carlos');
+    await expect(slackNotice).toContainText('Reply sent to Slack');
+    await expect(page.getByTestId('demand-card-dem-1')).toBeHidden();
+    expect(failedUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('12. filters Dev Tasks by provider & Failed CI, runs Auto-Map and AI Rank, and binds to Pomodoro', async ({
+    page,
+  }) => {
+    // Arrange
+    const consoleErrors: string[] = [];
+    const failedUrls: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} [${msg.location().url}]`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) failedUrls.push(`${res.status()} ${res.url()}`);
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+
+    // Act — open Tasks tab, run Auto-Map and AI Rank
+    await page.getByTestId('tab-dev-tasks').click();
+    const tasksList = page.getByTestId('dev-tasks-list');
+    await expect(tasksList).toBeVisible();
+
+    await page.getByRole('button', { name: 'Auto-Map' }).click();
+    const corrBadge = page.getByTestId('correlation-badge-task-gl-142-task-cu-88');
+    await expect(corrBadge).toBeVisible();
+
+    await page.getByRole('button', { name: 'AI Rank' }).click();
+    const topRankBadge = page.getByTestId('ai-rank-task-gh-89');
+    await expect(topRankBadge).toBeVisible();
+    const topRankText = (await topRankBadge.textContent()) ?? '';
+
+    // Filter by GitLab, GitHub, ClickUp, and Failed CI
+    await page.getByRole('button', { name: 'GitLab' }).click();
+    const gitlabCount = await tasksList.getByRole('listitem').count();
+    await page.getByRole('button', { name: 'GitHub' }).click();
+    const githubCount = await tasksList.getByRole('listitem').count();
+    await page.getByRole('button', { name: 'ClickUp' }).click();
+    const clickupCount = await tasksList.getByRole('listitem').count();
+    await page.getByRole('button', { name: 'Failed CI' }).click();
+    const failedCiCount = await tasksList.getByRole('listitem').count();
+
+    // Switch back to GitLab and bind !142 to Pomodoro
+    await page.getByRole('button', { name: 'GitLab' }).click();
+    const glCard = page.getByTestId('task-card-task-gl-142');
+    await glCard.getByRole('button', { name: 'Bind to Pomodoro' }).click();
+    const taskNotice = page.getByTestId('task-notice');
+    await expect(taskNotice).toBeVisible();
+
+    // Assert
+    await expect(corrBadge).toContainText('CU-88');
+    expect(topRankText).toContain('Rank #1');
+    expect(gitlabCount).toBeGreaterThanOrEqual(1);
+    expect(githubCount).toBeGreaterThanOrEqual(1);
+    expect(clickupCount).toBeGreaterThanOrEqual(1);
+    expect(failedCiCount).toBe(1);
+    await expect(taskNotice).toContainText('!142');
+    await expect(page.getByTestId('timeline-list')).toContainText('!142');
+    expect(failedUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('13. connects PAT account in Dev & Messaging, enables opt-in External Writes, and creates external calendar event', async ({
+    page,
+  }) => {
+    // Arrange
+    const consoleErrors: string[] = [];
+    const failedUrls: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} [${msg.location().url}]`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) failedUrls.push(`${res.status()} ${res.url()}`);
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+
+    // Act — open Integrations -> Dev & Messaging tab and connect GitLab PAT
+    await page.getByRole('button', { name: 'Integrations' }).click();
+    const intDialog = page.getByRole('dialog', { name: 'Calendar Integrations' });
+    await expect(intDialog).toBeVisible();
+    await intDialog.getByRole('tab', { name: 'Dev & Messaging' }).click();
+    await intDialog.getByLabel('Account label').fill('Corp GitLab');
+    await intDialog.getByLabel('Base URL (optional)').fill('https://gitlab.corp.local');
+    await intDialog.getByLabel('Personal Access Token (PAT)').fill('glpat-e2e-demo');
+    await intDialog.getByRole('button', { name: 'Connect Account' }).click();
+    const devList = intDialog.getByTestId('dev-accounts-list');
+    await expect(devList).toContainText('Corp GitLab');
+
+    // Switch to Calendars tab, connect Google Calendar OAuth, and opt-in External Writes
+    await intDialog.getByRole('tab', { name: 'Calendars' }).click();
+    await intDialog.locator('#oauth-label').fill('Work Google');
+    await intDialog.locator('#oauth-client-id').fill('e2e-google-client-id');
+    await intDialog.locator('#oauth-client-id').press('Enter');
+    const writeSwitch = intDialog.getByRole('switch', { name: /External Writes/i }).first();
+    await expect(writeSwitch).toBeVisible();
+    await writeSwitch.click();
+    await expect(writeSwitch).toHaveAttribute('aria-checked', 'true');
+    await intDialog.getByRole('button', { name: 'Close' }).last().click();
+    await expect(intDialog).toBeHidden();
+
+    // Create an external event targeting the opted-in Google Calendar account
+    await page.getByRole('button', { name: 'New Event' }).click();
+    const eventDialog = page.getByRole('dialog', { name: 'New Local Event' });
+    await expect(eventDialog).toBeVisible();
+    await eventDialog.getByLabel('Title').fill('External Release Sync');
+    const destSelect = eventDialog.getByLabel('Destination');
+    const googleOptionValue = await destSelect.locator('option').nth(1).getAttribute('value');
+    await destSelect.selectOption(googleOptionValue!);
+    await eventDialog.getByRole('button', { name: 'Add Event' }).click();
+    await expect(eventDialog).toBeHidden();
+
+    // Assert
+    await expect(page.getByTestId('timeline-list')).toContainText('External Release Sync');
+    expect(failedUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+});
