@@ -3,16 +3,20 @@
 All notable changes to **Cadence** (`com.ferreccio.cadence`) are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [0.3.0-beta.1] - 2026-12-21
+## [0.3.0] - 2026-12-21
 
 ### Breaking Changes
 - None.
 
 ### Features
-- Milestone update (summarize delivered features here).
+- **Demand Hub & Slack FIFO Queue**: Collapsible 3rd-column `DemandHubPanel` with strict oldest-first FIFO ordering (`received_at ASC`), search, urgency badges, `Mark Done` / `Defer` triage actions, and inline Human-in-the-Loop Local AI reply drafter (3 clickable options, editable textarea, explicit `Send to Slack` via `chat.postMessage`, 3s timeout + deterministic fallback, `<untrusted_input>` sandboxing).
+- **Connected Dev & Task Hub (`TaskProvider`)**: Multi-account `GitLabAdapter` (including self-hosted `base_url` + CI pipeline status), `GitHubAdapter` (including Enterprise `base_url` + Actions status), and `ClickUpAdapter` (REST v2) with OS Keychain PAT isolation (`pat:{account_id}:token`).
+- **Task Auto-Correlation, AI Rank & Pomodoro Binding**: Pure-domain `correlate_tasks` mapping `CU-XX` / ClickUp URLs into `task_correlations`, manual link/unlink override, Local AI `triage_tasks_ai` (prioritizing failed CI & blockers with deterministic fallback), and `Bind to Pomodoro` updating `schedule_blocks.task_id` and active timer title.
+- **Opt-In External Calendar Writes**: Disabled-by-default `accounts.write_enabled` (SQLite Migration `004_v030_account_write_scope.sql`) with Radix Switch in `IntegrationsModal`, external event creation (`create_external_event`) in `NewLocalEventModal`, and `Going ✓` / `Decline & Notify` RSVP (`respond_to_calendar_event`) on `DailyTimeline` for Google Calendar and Outlook/M365.
+- **i18n & Integrations UI**: New `Dev & Messaging` PAT tab in `IntegrationsModal`, real Dev & Messaging status row in `ConnectionsCard`, and full 4-locale (`en`, `pt-BR`, `es`, `it`) coverage.
 
 ### Fixes
-- None.
+- Deduplicated connected accounts by `account.id` in `useConnectIcsAccount` and `useConnectOAuthAccount` TanStack Query cache updates to prevent duplicate React keys on concurrent `cadence://sync-status` refetches.
 
 ### Performance
 - None.
