@@ -5,9 +5,10 @@ use crate::infrastructure::db::migrations::{
     backup_path_for_version, current_schema_version, run_migration_slice, MIGRATIONS,
 };
 use crate::infrastructure::db::repositories::{
-    AccountRecord, AccountRepo, CalendarSlotRecord, CalendarSlotRepo, ScheduleBlockRecord,
-    ScheduleBlockRepo, SettingsRepo, TimecardRepo, UiPrefRepo, WellnessDailyLogRecord,
-    WorkdaySessionRecord,
+    AccountRecord, AccountRepo, AiSkillRecord, AiSkillRepo, CalendarSlotRecord, CalendarSlotRepo,
+    HolidayRecord, HolidayRepo, LocalAiSettingsRecord, LocalAiSettingsRepo, OvertimeLogRecord,
+    ScheduleBlockRecord, ScheduleBlockRepo, SettingsRepo, TimecardRepo, UiPrefRepo,
+    WellnessDailyLogRecord, WorkdaySessionRecord,
 };
 
 #[test]
@@ -46,12 +47,161 @@ fn creates_pre_migration_backup_when_upgrading_from_v1_to_v2() {
     assert_eq!(first, vec![1]);
     assert_eq!(current_schema_version(&conn).expect("ver"), 1);
 
-    let second = run_migration_slice(&conn, Some(&db_path), MIGRATIONS).expect("v2");
+    let second = run_migration_slice(&conn, Some(&db_path), &MIGRATIONS[..2]).expect("v2");
     assert_eq!(second, vec![2]);
     assert_eq!(current_schema_version(&conn).expect("ver"), 2);
 
     let bak = backup_path_for_version(&db_path, 1);
     assert!(bak.exists(), "expected backup file at {}", bak.display());
+}
+
+#[test]
+fn upgrades_from_v2_to_v3_with_backup_and_validates_v020_repos() {
+    let dir = tempdir().expect("tempdir");
+    let db_path = dir.path().join("cadence.db");
+    let conn = Database::open_raw(&db_path).expect("open raw");
+
+    run_migration_slice(&conn, Some(&db_path), &MIGRATIONS[..2]).expect("v2");
+    let third = run_migration_slice(&conn, Some(&db_path), MIGRATIONS).expect("v3");
+    assert_eq!(third, vec![3]);
+    assert_eq!(current_schema_version(&conn).expect("ver"), 3);
+    assert!(backup_path_for_version(&db_path, 2).exists());
+    drop(conn);
+
+    let db = Database::open(&db_path).expect("reopen");
+
+    // LocalAiSettingsRepo singleton
+    let ai_cfg = LocalAiSettingsRepo::new(db.clone());
+    let default_ai = ai_cfg.get().expect("default ai cfg");
+    assert_eq!(default_ai.provider, "ollama");
+    assert!(!default_ai.enabled);
+    ai_cfg
+        .save(&LocalAiSettingsRecord {
+            enabled: true,
+            provider: "openai_compatible".into(),
+            base_url: "http://127.0.0.1:1234".into(),
+            model: "qwen2.5:3b".into(),
+            updated_at: "2026-12-21T12:00:00Z".into(),
+        })
+        .expect("save ai cfg");
+    assert!(ai_cfg.get().expect("reload ai cfg").enabled);
+    assert!(ai_cfg
+        .save(&LocalAiSettingsRecord {
+            enabled: false,
+            provider: "cloud_invalid".into(),
+            base_url: "http://localhost:11434".into(),
+            model: "llama3.2:3b".into(),
+            updated_at: "2026-12-21T12:00:00Z".into(),
+        })
+        .is_err());
+
+    // HolidayRepo upsert/filter/delete
+    let holidays = HolidayRepo::new(db.clone());
+    holidays
+        .upsert_many(&[
+            HolidayRecord {
+                date: "2026-12-25".into(),
+                country_code: "BR".into(),
+                scope: "national".into(),
+                name: "Natal".into(),
+                source: "brasilapi".into(),
+            },
+            HolidayRecord {
+                date: "2026-01-25".into(),
+                country_code: "BR".into(),
+                scope: "municipal".into(),
+                name: "Aniversario SP".into(),
+                source: "manual".into(),
+            },
+        ])
+        .expect("upsert holidays");
+    assert_eq!(holidays.list_for_year(2026, "BR").expect("year").len(), 2);
+    assert_eq!(
+        holidays
+            .list_for_month("2026-12", "BR")
+            .expect("month")
+            .len(),
+        1
+    );
+    assert_eq!(
+        holidays
+            .find_for_date("2026-12-25", "BR")
+            .expect("find")
+            .map(|h| h.name),
+        Some("Natal".into())
+    );
+    assert_eq!(
+        holidays
+            .delete("2026-01-25", "BR", "municipal")
+            .expect("del"),
+        1
+    );
+
+    // AiSkillRepo CRUD & temperature CHECK constraint
+    let skills = AiSkillRepo::new(db.clone());
+    skills
+        .upsert(&AiSkillRecord {
+            id: "rebalancer".into(),
+            name: "Rebalancer".into(),
+            file_name: "rebalancer.md".into(),
+            model_override: None,
+            temperature: 0.2,
+            system_prompt: "# Goal".into(),
+            is_enabled: true,
+            updated_at: "2026-12-21T12:00:00Z".into(),
+        })
+        .expect("skill upsert");
+    assert_eq!(skills.list().expect("list").len(), 1);
+    assert!(skills
+        .upsert(&AiSkillRecord {
+            id: "bad".into(),
+            name: "Bad".into(),
+            file_name: "bad.md".into(),
+            model_override: None,
+            temperature: 1.5,
+            system_prompt: "# Bad".into(),
+            is_enabled: true,
+            updated_at: "2026-12-21T12:00:00Z".into(),
+        })
+        .is_err());
+
+    // TimecardRepo atomic replace_timecard_history
+    let tc = TimecardRepo::new(db);
+    tc.replace_timecard_history(
+        &[WorkdaySessionRecord {
+            workday_date: "2026-12-10".into(),
+            status: "ended".into(),
+            clock_in_at: Some("2026-12-10T12:00:00Z".into()),
+            lunch_out_at: None,
+            lunch_in_at: None,
+            clock_out_at: Some("2026-12-10T21:00:00Z".into()),
+            target_work_min: 480,
+            actual_work_min: 480,
+            lunch_delta_min: 0,
+            sleep_gap_min: 0,
+            balance_min: 0,
+        }],
+        &[WellnessDailyLogRecord {
+            workday_date: "2026-12-10".into(),
+            water_cups: 8,
+            water_goal: 8,
+            stretch_count: 4,
+            stretch_goal: 4,
+            pomodoros_done: 6,
+        }],
+        &[OvertimeLogRecord {
+            id: "ot-1".into(),
+            workday_date: "2026-12-10".into(),
+            started_at: "2026-12-10T21:00:00Z".into(),
+            ended_at: None,
+            minutes_logged: 30,
+            reason: Some("release".into()),
+        }],
+    )
+    .expect("replace history");
+    assert_eq!(tc.list_sessions_for_month("2026-12").expect("m").len(), 1);
+    assert_eq!(tc.list_wellness_for_month("2026-12").expect("w").len(), 1);
+    assert_eq!(tc.list_overtime_for_month("2026-12").expect("o").len(), 1);
 }
 
 #[test]

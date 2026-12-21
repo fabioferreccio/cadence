@@ -22,6 +22,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "002_ui_preferences",
         sql: include_str!("../../../migrations/002_ui_preferences.sql"),
     },
+    Migration {
+        version: 3,
+        name: "003_v020_local_ai_settings",
+        sql: include_str!("../../../migrations/003_v020_local_ai_settings.sql"),
+    },
 ];
 
 pub fn ensure_schema_migrations_table(conn: &Connection) -> Result<(), DbError> {

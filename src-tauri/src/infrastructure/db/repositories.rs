@@ -395,6 +395,172 @@ impl TimecardRepo {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
+
+    pub fn list_sessions_for_month(
+        &self,
+        year_month: &str,
+    ) -> Result<Vec<WorkdaySessionRecord>, DbError> {
+        let prefix = format!("{year_month}%");
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT workday_date, status, clock_in_at, lunch_out_at, lunch_in_at, clock_out_at,
+                    target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min
+             FROM workday_sessions
+             WHERE workday_date LIKE ?1
+             ORDER BY workday_date ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![prefix], |r| {
+                Ok(WorkdaySessionRecord {
+                    workday_date: r.get(0)?,
+                    status: r.get(1)?,
+                    clock_in_at: r.get(2)?,
+                    lunch_out_at: r.get(3)?,
+                    lunch_in_at: r.get(4)?,
+                    clock_out_at: r.get(5)?,
+                    target_work_min: r.get(6)?,
+                    actual_work_min: r.get(7)?,
+                    lunch_delta_min: r.get(8)?,
+                    sleep_gap_min: r.get(9)?,
+                    balance_min: r.get(10)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn list_wellness_for_month(
+        &self,
+        year_month: &str,
+    ) -> Result<Vec<WellnessDailyLogRecord>, DbError> {
+        let prefix = format!("{year_month}%");
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT workday_date, water_cups, water_goal, stretch_count, stretch_goal, pomodoros_done
+             FROM wellness_daily_logs
+             WHERE workday_date LIKE ?1
+             ORDER BY workday_date ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![prefix], |r| {
+                Ok(WellnessDailyLogRecord {
+                    workday_date: r.get(0)?,
+                    water_cups: r.get(1)?,
+                    water_goal: r.get(2)?,
+                    stretch_count: r.get(3)?,
+                    stretch_goal: r.get(4)?,
+                    pomodoros_done: r.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn list_overtime_for_month(
+        &self,
+        year_month: &str,
+    ) -> Result<Vec<OvertimeLogRecord>, DbError> {
+        let prefix = format!("{year_month}%");
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, workday_date, started_at, ended_at, minutes_logged, reason
+             FROM overtime_logs
+             WHERE workday_date LIKE ?1
+             ORDER BY started_at ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![prefix], |r| {
+                Ok(OvertimeLogRecord {
+                    id: r.get(0)?,
+                    workday_date: r.get(1)?,
+                    started_at: r.get(2)?,
+                    ended_at: r.get(3)?,
+                    minutes_logged: r.get(4)?,
+                    reason: r.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn list_all_sessions(&self) -> Result<Vec<WorkdaySessionRecord>, DbError> {
+        self.list_sessions_for_month("")
+    }
+
+    pub fn list_all_wellness(&self) -> Result<Vec<WellnessDailyLogRecord>, DbError> {
+        self.list_wellness_for_month("")
+    }
+
+    pub fn list_all_overtime(&self) -> Result<Vec<OvertimeLogRecord>, DbError> {
+        self.list_overtime_for_month("")
+    }
+
+    /// Atomically replaces timecard history inside a single SQLite transaction.
+    pub fn replace_timecard_history(
+        &self,
+        sessions: &[WorkdaySessionRecord],
+        wellness: &[WellnessDailyLogRecord],
+        overtime: &[OvertimeLogRecord],
+    ) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM overtime_logs", [])?;
+        tx.execute("DELETE FROM wellness_daily_logs", [])?;
+        tx.execute("DELETE FROM workday_sessions", [])?;
+        for s in sessions {
+            tx.execute(
+                "INSERT INTO workday_sessions (
+                   workday_date, status, clock_in_at, lunch_out_at, lunch_in_at, clock_out_at,
+                   target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    s.workday_date,
+                    s.status,
+                    s.clock_in_at,
+                    s.lunch_out_at,
+                    s.lunch_in_at,
+                    s.clock_out_at,
+                    s.target_work_min,
+                    s.actual_work_min,
+                    s.lunch_delta_min,
+                    s.sleep_gap_min,
+                    s.balance_min,
+                ],
+            )?;
+        }
+        for w in wellness {
+            tx.execute(
+                "INSERT INTO wellness_daily_logs (
+                   workday_date, water_cups, water_goal, stretch_count, stretch_goal, pomodoros_done
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    w.workday_date,
+                    w.water_cups,
+                    w.water_goal,
+                    w.stretch_count,
+                    w.stretch_goal,
+                    w.pomodoros_done,
+                ],
+            )?;
+        }
+        for o in overtime {
+            tx.execute(
+                "INSERT INTO overtime_logs (
+                   id, workday_date, started_at, ended_at, minutes_logged, reason
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    o.id,
+                    o.workday_date,
+                    o.started_at,
+                    o.ended_at,
+                    o.minutes_logged,
+                    o.reason,
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
 }
 
 pub struct AccountRepo {
@@ -694,6 +860,35 @@ impl ScheduleBlockRepo {
         )?;
         Ok(affected)
     }
+
+    pub fn list_for_month(&self, year_month: &str) -> Result<Vec<ScheduleBlockRecord>, DbError> {
+        let prefix = format!("{year_month}%");
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, workday_date, title, block_type, task_id, calendar_slot_id,
+                    start_at, end_at, status, source
+             FROM schedule_blocks
+             WHERE workday_date LIKE ?1
+             ORDER BY start_at ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![prefix], |r| {
+                Ok(ScheduleBlockRecord {
+                    id: r.get(0)?,
+                    workday_date: r.get(1)?,
+                    title: r.get(2)?,
+                    block_type: r.get(3)?,
+                    task_id: r.get(4)?,
+                    calendar_slot_id: r.get(5)?,
+                    start_at: r.get(6)?,
+                    end_at: r.get(7)?,
+                    status: r.get(8)?,
+                    source: r.get(9)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
 }
 
 pub struct UiPrefRepo {
@@ -726,6 +921,383 @@ impl UiPrefRepo {
                value = excluded.value,
                updated_at = excluded.updated_at",
             params![key, value, now_utc_iso()],
+        )?;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HolidayRecord {
+    pub date: String,
+    pub country_code: String,
+    pub scope: String,
+    pub name: String,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AiSkillRecord {
+    pub id: String,
+    pub name: String,
+    pub file_name: String,
+    pub model_override: Option<String>,
+    pub temperature: f64,
+    pub system_prompt: String,
+    pub is_enabled: bool,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LocalAiSettingsRecord {
+    pub enabled: bool,
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+    pub updated_at: String,
+}
+
+pub struct HolidayRepo {
+    db: Database,
+}
+
+impl HolidayRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    pub fn list_for_year(
+        &self,
+        year: i32,
+        country_code: &str,
+    ) -> Result<Vec<HolidayRecord>, DbError> {
+        let prefix = format!("{year:04}-%");
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT date, country_code, scope, name, source
+             FROM holidays
+             WHERE date LIKE ?1 AND country_code = ?2
+             ORDER BY date ASC, scope ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![prefix, country_code], |r| {
+                Ok(HolidayRecord {
+                    date: r.get(0)?,
+                    country_code: r.get(1)?,
+                    scope: r.get(2)?,
+                    name: r.get(3)?,
+                    source: r.get(4)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn list_for_month(
+        &self,
+        year_month: &str,
+        country_code: &str,
+    ) -> Result<Vec<HolidayRecord>, DbError> {
+        let prefix = format!("{year_month}%");
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT date, country_code, scope, name, source
+             FROM holidays
+             WHERE date LIKE ?1 AND country_code = ?2
+             ORDER BY date ASC, scope ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![prefix, country_code], |r| {
+                Ok(HolidayRecord {
+                    date: r.get(0)?,
+                    country_code: r.get(1)?,
+                    scope: r.get(2)?,
+                    name: r.get(3)?,
+                    source: r.get(4)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn find_for_date(
+        &self,
+        date: &str,
+        country_code: &str,
+    ) -> Result<Option<HolidayRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT date, country_code, scope, name, source
+                 FROM holidays
+                 WHERE date = ?1 AND country_code = ?2
+                 ORDER BY CASE scope
+                   WHEN 'custom' THEN 1
+                   WHEN 'municipal' THEN 2
+                   WHEN 'state' THEN 3
+                   ELSE 4
+                 END
+                 LIMIT 1",
+                params![date, country_code],
+                |r| {
+                    Ok(HolidayRecord {
+                        date: r.get(0)?,
+                        country_code: r.get(1)?,
+                        scope: r.get(2)?,
+                        name: r.get(3)?,
+                        source: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn list_all(&self) -> Result<Vec<HolidayRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT date, country_code, scope, name, source
+             FROM holidays
+             ORDER BY date ASC, country_code ASC, scope ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(HolidayRecord {
+                    date: r.get(0)?,
+                    country_code: r.get(1)?,
+                    scope: r.get(2)?,
+                    name: r.get(3)?,
+                    source: r.get(4)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn upsert(&self, holiday: &HolidayRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO holidays (date, country_code, scope, name, source)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(date, country_code, scope) DO UPDATE SET
+               name = excluded.name,
+               source = excluded.source",
+            params![
+                holiday.date,
+                holiday.country_code,
+                holiday.scope,
+                holiday.name,
+                holiday.source,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn upsert_many(&self, holidays: &[HolidayRecord]) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        let tx = conn.unchecked_transaction()?;
+        for h in holidays {
+            tx.execute(
+                "INSERT INTO holidays (date, country_code, scope, name, source)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(date, country_code, scope) DO UPDATE SET
+                   name = excluded.name,
+                   source = excluded.source",
+                params![h.date, h.country_code, h.scope, h.name, h.source],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn delete(&self, date: &str, country_code: &str, scope: &str) -> Result<usize, DbError> {
+        let conn = self.db.lock()?;
+        let affected = conn.execute(
+            "DELETE FROM holidays WHERE date = ?1 AND country_code = ?2 AND scope = ?3",
+            params![date, country_code, scope],
+        )?;
+        Ok(affected)
+    }
+
+    pub fn replace_all(&self, holidays: &[HolidayRecord]) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM holidays", [])?;
+        for h in holidays {
+            tx.execute(
+                "INSERT INTO holidays (date, country_code, scope, name, source)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![h.date, h.country_code, h.scope, h.name, h.source],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+pub struct AiSkillRepo {
+    db: Database,
+}
+
+impl AiSkillRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    pub fn list(&self) -> Result<Vec<AiSkillRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, name, file_name, model_override, temperature, system_prompt, is_enabled, updated_at
+             FROM ai_agent_skills
+             ORDER BY name ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(AiSkillRecord {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    file_name: r.get(2)?,
+                    model_override: r.get(3)?,
+                    temperature: r.get(4)?,
+                    system_prompt: r.get(5)?,
+                    is_enabled: r.get::<_, i64>(6)? != 0,
+                    updated_at: r.get(7)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn get(&self, id: &str) -> Result<Option<AiSkillRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT id, name, file_name, model_override, temperature, system_prompt, is_enabled, updated_at
+                 FROM ai_agent_skills
+                 WHERE id = ?1",
+                params![id],
+                |r| {
+                    Ok(AiSkillRecord {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        file_name: r.get(2)?,
+                        model_override: r.get(3)?,
+                        temperature: r.get(4)?,
+                        system_prompt: r.get(5)?,
+                        is_enabled: r.get::<_, i64>(6)? != 0,
+                        updated_at: r.get(7)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn upsert(&self, skill: &AiSkillRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO ai_agent_skills (
+               id, name, file_name, model_override, temperature, system_prompt, is_enabled, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               file_name = excluded.file_name,
+               model_override = excluded.model_override,
+               temperature = excluded.temperature,
+               system_prompt = excluded.system_prompt,
+               is_enabled = excluded.is_enabled,
+               updated_at = excluded.updated_at",
+            params![
+                skill.id,
+                skill.name,
+                skill.file_name,
+                skill.model_override,
+                skill.temperature,
+                skill.system_prompt,
+                i64::from(skill.is_enabled),
+                skill.updated_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete(&self, id: &str) -> Result<usize, DbError> {
+        let conn = self.db.lock()?;
+        let affected = conn.execute("DELETE FROM ai_agent_skills WHERE id = ?1", params![id])?;
+        Ok(affected)
+    }
+
+    pub fn replace_all(&self, skills: &[AiSkillRecord]) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM ai_agent_skills", [])?;
+        for skill in skills {
+            tx.execute(
+                "INSERT INTO ai_agent_skills (
+                   id, name, file_name, model_override, temperature, system_prompt, is_enabled, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    skill.id,
+                    skill.name,
+                    skill.file_name,
+                    skill.model_override,
+                    skill.temperature,
+                    skill.system_prompt,
+                    i64::from(skill.is_enabled),
+                    skill.updated_at,
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+pub struct LocalAiSettingsRepo {
+    db: Database,
+}
+
+impl LocalAiSettingsRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    pub fn get(&self) -> Result<LocalAiSettingsRecord, DbError> {
+        let conn = self.db.lock()?;
+        let row = conn.query_row(
+            "SELECT enabled, provider, base_url, model, updated_at
+             FROM local_ai_settings
+             WHERE id = 1",
+            [],
+            |r| {
+                Ok(LocalAiSettingsRecord {
+                    enabled: r.get::<_, i64>(0)? != 0,
+                    provider: r.get(1)?,
+                    base_url: r.get(2)?,
+                    model: r.get(3)?,
+                    updated_at: r.get(4)?,
+                })
+            },
+        )?;
+        Ok(row)
+    }
+
+    pub fn save(&self, cfg: &LocalAiSettingsRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "UPDATE local_ai_settings SET
+               enabled = ?1,
+               provider = ?2,
+               base_url = ?3,
+               model = ?4,
+               updated_at = ?5
+             WHERE id = 1",
+            params![
+                i64::from(cfg.enabled),
+                cfg.provider,
+                cfg.base_url,
+                cfg.model,
+                cfg.updated_at,
+            ],
         )?;
         Ok(())
     }
