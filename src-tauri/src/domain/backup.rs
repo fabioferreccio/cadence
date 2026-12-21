@@ -19,6 +19,7 @@ const FORBIDDEN_SECRET_KEYS: &[&str] = &[
     "client_secret",
     "api_key",
     "password",
+    "pat",
 ];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

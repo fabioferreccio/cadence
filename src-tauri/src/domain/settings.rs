@@ -81,6 +81,7 @@ impl FromStr for ThemeMode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct WorkdaySettings {
     pub start_time: String,
     pub end_time: String,

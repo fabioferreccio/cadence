@@ -785,7 +785,7 @@ impl ScheduleBlockRepo {
         Ok(rows)
     }
 
-    /// Replaces planned deterministic blocks while preserving manual/local events and completed/active history.
+    /// Replaces planned deterministic/local_ai blocks while preserving manual/local events and completed/active history.
     pub fn replace_deterministic_for_date(
         &self,
         workday_date: &str,
@@ -796,7 +796,7 @@ impl ScheduleBlockRepo {
         tx.execute(
             "DELETE FROM schedule_blocks
              WHERE workday_date = ?1
-               AND source = 'deterministic'
+               AND source IN ('deterministic', 'local_ai')
                AND status = 'planned'",
             params![workday_date],
         )?;
@@ -810,7 +810,8 @@ impl ScheduleBlockRepo {
                    title = excluded.title,
                    start_at = excluded.start_at,
                    end_at = excluded.end_at,
-                   status = excluded.status",
+                   status = excluded.status,
+                   source = excluded.source",
                 params![
                     b.id,
                     b.workday_date,

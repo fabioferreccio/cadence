@@ -1061,7 +1061,7 @@ export function createInMemoryCadenceClient(
     state.dnd = {
       ...state.dnd,
       active,
-      suppress_tier2_tier3: active,
+      suppress_tier2_tier3: active || state.is_holiday_today,
       hide_mini_widget: active,
     };
   };
@@ -1455,11 +1455,35 @@ export function createInMemoryCadenceClient(
         throw new Error('Backup root must be a JSON object');
       }
       const data = parsed as Record<string, unknown>;
-      const forbiddenKeys = ['tokens', 'secrets', 'refresh_token', 'access_token', 'client_secret'];
-      for (const k of forbiddenKeys) {
-        if (k in data) {
-          throw new Error(`Backup rejected: forbidden secret field "${k}"`);
+      const forbiddenKeys = new Set([
+        'tokens',
+        'secrets',
+        'refresh_token',
+        'access_token',
+        'client_secret',
+        'api_key',
+        'password',
+        'pat',
+      ]);
+      const findForbiddenKey = (node: unknown): string | null => {
+        if (!node || typeof node !== 'object') return null;
+        if (Array.isArray(node)) {
+          for (const item of node) {
+            const hit = findForbiddenKey(item);
+            if (hit) return hit;
+          }
+          return null;
         }
+        for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+          if (forbiddenKeys.has(k.toLowerCase())) return k;
+          const nested = findForbiddenKey(v);
+          if (nested) return nested;
+        }
+        return null;
+      };
+      const forbiddenHit = findForbiddenKey(data);
+      if (forbiddenHit) {
+        throw new Error(`Backup rejected: forbidden secret field "${forbiddenHit}"`);
       }
       if (data.schema_version !== '1.0') {
         throw new Error(`Incompatible backup schema_version: ${String(data.schema_version)}`);

@@ -596,6 +596,34 @@ fn backup_validation_rejects_malformed_major_v2_and_secret_fields_and_warns_newe
     })
     .to_string();
 
+    let with_pat = serde_json::json!({
+        "schema_version": "1.0",
+        "app": "cadence",
+        "app_version": "0.2.0",
+        "release_channel": "official",
+        "scope": "settings",
+        "exported_at": "2026-05-11T10:00:00Z",
+        "workday_settings": {
+            "pat": "glpat-secret"
+        }
+    })
+    .to_string();
+    let mut bad_settings_val = serde_json::to_value(WorkdaySettings::default()).unwrap();
+    bad_settings_val
+        .as_object_mut()
+        .unwrap()
+        .insert("unexpected_key".to_string(), serde_json::json!(123));
+    let with_unknown_settings_field = serde_json::json!({
+        "schema_version": "1.0",
+        "app": "cadence",
+        "app_version": "0.2.0",
+        "release_channel": "official",
+        "scope": "settings",
+        "exported_at": "2026-05-11T10:00:00Z",
+        "workday_settings": bad_settings_val
+    })
+    .to_string();
+
     // Act & Assert
     assert!(crate::domain::parse_and_validate_backup(malformed, "0.2.0-beta.1").is_err());
     assert!(matches!(
@@ -604,6 +632,11 @@ fn backup_validation_rejects_malformed_major_v2_and_secret_fields_and_warns_newe
     ));
     assert!(crate::domain::parse_and_validate_backup(&with_secret, "0.2.0-beta.1").is_err());
     assert!(crate::domain::parse_and_validate_backup(&with_unknown, "0.2.0-beta.1").is_err());
+    assert!(crate::domain::parse_and_validate_backup(&with_pat, "0.2.0-beta.1").is_err());
+    assert!(
+        crate::domain::parse_and_validate_backup(&with_unknown_settings_field, "0.2.0-beta.1")
+            .is_err()
+    );
 
     let (_bundle, warnings) =
         crate::domain::parse_and_validate_backup(&newer_ver, "0.2.0-beta.1").unwrap();
@@ -862,4 +895,62 @@ fn builtin_skills_mandatory_three_case_eval_suite() {
             "skill '{id}' missing explicit out-of-scope boundary '{out_of_scope_marker}'"
         );
     }
+}
+
+#[test]
+fn scheduler_preserves_local_ai_shifted_anchor_without_duplicating_or_leaving_gap() {
+    use crate::domain::{BlockSource, BlockStatus, ScheduleBlock};
+    // Arrange: AI shifted lunch earlier to 11:15-12:15 (within ±45m of 12:00)
+    let settings = WorkdaySettings::default();
+    let shifted_lunch = ScheduleBlock {
+        id: "anchor-lunch-2026-05-11".to_string(),
+        workday_date: "2026-05-11".to_string(),
+        title: "Lunch Anchor".to_string(),
+        block_type: BlockType::Lunch,
+        task_id: None,
+        calendar_slot_id: None,
+        start_at: utc(11, 15, 0),
+        end_at: utc(12, 15, 0),
+        status: BlockStatus::Planned,
+        source: BlockSource::LocalAi,
+    };
+
+    // Act
+    let out = build_deterministic_schedule("2026-05-11", &settings, &[], &[shifted_lunch])
+        .expect("schedule builds");
+
+    // Assert: exactly one lunch anchor, still LocalAi at 11:15-12:15
+    let lunches: Vec<&ScheduleBlock> = out
+        .blocks
+        .iter()
+        .filter(|b| b.id == "anchor-lunch-2026-05-11")
+        .collect();
+    assert_eq!(lunches.len(), 1);
+    assert_eq!(lunches[0].source, BlockSource::LocalAi);
+    assert_eq!(lunches[0].start_at, utc(11, 15, 0));
+    assert_eq!(lunches[0].end_at, utc(12, 15, 0));
+
+    // Assert: zero overlaps across all blocks
+    for pair in out.blocks.windows(2) {
+        assert!(
+            pair[0].end_at <= pair[1].start_at,
+            "overlap detected between {} ({}-{}) and {} ({}-{})",
+            pair[0].id,
+            pair[0].start_at,
+            pair[0].end_at,
+            pair[1].id,
+            pair[1].start_at,
+            pair[1].end_at,
+        );
+    }
+
+    // Assert: 12:15-13:15 is filled (no phantom 60-minute hole left behind)
+    let filled_after_lunch = out
+        .blocks
+        .iter()
+        .any(|b| b.start_at >= utc(12, 15, 0) && b.start_at < utc(13, 15, 0));
+    assert!(
+        filled_after_lunch,
+        "expected blocks refilling 12:15-13:15 instead of phantom gap"
+    );
 }

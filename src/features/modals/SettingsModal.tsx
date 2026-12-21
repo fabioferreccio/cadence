@@ -72,6 +72,7 @@ const FORBIDDEN_SECRET_KEYS = new Set([
   'access_token',
   'client_secret',
   'api_key',
+  'password',
   'pat',
 ]);
 

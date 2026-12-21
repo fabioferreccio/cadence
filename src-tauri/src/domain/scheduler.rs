@@ -385,6 +385,10 @@ pub fn build_deterministic_schedule(
             if dur <= 0 {
                 return;
             }
+            let anchor_id = format!("{id}-{workday_date}");
+            if blocks.iter().any(|b| b.id == anchor_id) {
+                return;
+            }
             let Ok(pref) = parse_hh_mm("anchor", pref_hhmm) else {
                 return;
             };
@@ -392,7 +396,7 @@ pub fn build_deterministic_schedule(
                 let end = start + dur;
                 occupied.push((start, end));
                 blocks.push(ScheduleBlock {
-                    id: format!("{id}-{workday_date}"),
+                    id: anchor_id,
                     workday_date: workday_date.to_string(),
                     title: title.to_string(),
                     block_type,

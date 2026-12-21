@@ -1571,7 +1571,7 @@ impl CadenceAppService {
         let config = self.get_local_ai_config()?;
 
         // Always compute a valid deterministic baseline first.
-        let mut blocks = self.rebuild_schedule_for_date(workday_date, &settings)?;
+        let blocks = self.rebuild_schedule_for_date(workday_date, &settings)?;
 
         if !config.enabled {
             return Ok(RebalanceResult {
@@ -1605,7 +1605,7 @@ impl CadenceAppService {
             .iter()
             .filter(|s| !s.hidden_locally && s.status == CalendarSlotStatus::Busy)
             .collect();
-        let busy_intervals: Vec<(i64, i64)> = busy_slots
+        let mut busy_intervals: Vec<(i64, i64)> = busy_slots
             .iter()
             .map(|s| {
                 (
@@ -1615,6 +1615,15 @@ impl CadenceAppService {
             })
             .filter(|&(s, e)| e > s)
             .collect();
+        for b in &blocks {
+            if b.source == BlockSource::Manual || b.status != BlockStatus::Planned {
+                let s = (b.start_at - midnight).num_minutes();
+                let e = (b.end_at - midnight).num_minutes();
+                if e > s {
+                    busy_intervals.push((s, e));
+                }
+            }
+        }
 
         let anchor_blocks: Vec<&ScheduleBlock> = blocks
             .iter()
@@ -1726,31 +1735,49 @@ impl CadenceAppService {
             .await
         {
             LocalAiDecisionOutcome::LocalAi(resp) => {
+                let mut shifted_anchors: Vec<ScheduleBlock> = Vec::new();
                 for upd in &resp.updates {
                     if let (Ok(ns), Ok(ne)) = (
                         parse_hh_mm("new_start", &upd.new_start),
                         parse_hh_mm("new_end", &upd.new_end),
                     ) {
-                        if let Some(blk) = blocks.iter_mut().find(|b| b.id == upd.id) {
-                            blk.start_at = midnight + Duration::minutes(ns);
-                            blk.end_at = midnight + Duration::minutes(ne);
-                            blk.source = BlockSource::LocalAi;
+                        if let Some(orig) = blocks.iter().find(|b| b.id == upd.id) {
+                            let mut moved = orig.clone();
+                            moved.start_at = midnight + Duration::minutes(ns);
+                            moved.end_at = midnight + Duration::minutes(ne);
+                            moved.source = BlockSource::LocalAi;
+                            shifted_anchors.push(moved);
                         }
                     }
                 }
-                blocks.sort_by_key(|b| (b.start_at, b.id.clone()));
-                let recs: Vec<ScheduleBlockRecord> = blocks
+
+                // Treat manual, non-planned, and AI-shifted anchors as fixed blocks and reflow remaining focus/breaks deterministically.
+                let mut preserved: Vec<ScheduleBlock> = blocks
+                    .iter()
+                    .filter(|b| {
+                        (b.source == BlockSource::Manual || b.status != BlockStatus::Planned)
+                            && !shifted_anchors.iter().any(|s| s.id == b.id)
+                    })
+                    .cloned()
+                    .collect();
+                preserved.extend(shifted_anchors);
+
+                let scheduled =
+                    build_deterministic_schedule(workday_date, &settings, &slots, &preserved)?;
+                let recs: Vec<ScheduleBlockRecord> = scheduled
+                    .blocks
                     .iter()
                     .filter(|b| b.status == BlockStatus::Planned && b.source != BlockSource::Manual)
                     .map(block_to_record)
                     .collect();
                 self.block_repo
                     .replace_deterministic_for_date(workday_date, &recs)?;
+                let final_blocks = self.list_blocks_for_date(workday_date)?;
 
                 Ok(RebalanceResult {
                     source: "local_ai".to_string(),
                     rationale: resp.rationale,
-                    blocks: blocks.iter().map(ScheduleBlockDto::from).collect(),
+                    blocks: final_blocks.iter().map(ScheduleBlockDto::from).collect(),
                 })
             }
             LocalAiDecisionOutcome::DeterministicFallback { reason } => Ok(RebalanceResult {
