@@ -1,0 +1,553 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::str::FromStr;
+
+use crate::domain::{
+    BlockSource, BlockStatus, BlockType, CalendarSlot, CalendarSlotStatus, DndState, Locale,
+    MonitorRect, OvertimeLog, RsvpStatus, ScheduleBlock, ThemeMode, TimerRunState, TimerSnapshot,
+    WidgetBounds, WorkdaySession, WorkdaySettings, WorkdayStatus,
+};
+use crate::infrastructure::db::{
+    AccountRecord, CalendarSlotRecord, OvertimeLogRecord, ScheduleBlockRecord, SettingsRecord,
+    WellnessDailyLogRecord, WorkdaySessionRecord,
+};
+
+pub fn fmt_utc_iso(dt: DateTime<Utc>) -> String {
+    dt.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+pub fn parse_utc_iso(value: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(value)
+        .ok()
+        .map(|dt| dt.with_timezone(&Utc))
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountProvider {
+    GoogleCalendar,
+    Outlook,
+    Ics,
+    Slack,
+    Gitlab,
+    Github,
+    Clickup,
+}
+
+impl AccountProvider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::GoogleCalendar => "google_calendar",
+            Self::Outlook => "outlook",
+            Self::Ics => "ics",
+            Self::Slack => "slack",
+            Self::Gitlab => "gitlab",
+            Self::Github => "github",
+            Self::Clickup => "clickup",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Self {
+        match s {
+            "google_calendar" => Self::GoogleCalendar,
+            "outlook" => Self::Outlook,
+            "ics" => Self::Ics,
+            "slack" => Self::Slack,
+            "gitlab" => Self::Gitlab,
+            "github" => Self::Github,
+            "clickup" => Self::Clickup,
+            _ => Self::Ics,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountAuthStatus {
+    Connected,
+    Expired,
+    Error,
+    Disabled,
+}
+
+impl AccountAuthStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Connected => "connected",
+            Self::Expired => "expired",
+            Self::Error => "error",
+            Self::Disabled => "disabled",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Self {
+        match s {
+            "connected" => Self::Connected,
+            "expired" => Self::Expired,
+            "error" => Self::Error,
+            "disabled" => Self::Disabled,
+            _ => Self::Error,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AccountDto {
+    pub id: String,
+    pub provider: AccountProvider,
+    pub label: String,
+    pub base_url: Option<String>,
+    pub auth_status: AccountAuthStatus,
+    pub is_enabled: bool,
+    pub last_synced_at: Option<String>,
+}
+
+impl From<AccountRecord> for AccountDto {
+    fn from(r: AccountRecord) -> Self {
+        Self {
+            id: r.id,
+            provider: AccountProvider::from_db(&r.provider),
+            label: r.label,
+            base_url: r.base_url,
+            auth_status: AccountAuthStatus::from_db(&r.auth_status),
+            is_enabled: r.is_enabled,
+            last_synced_at: r.last_synced_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CalendarSlotDto {
+    pub id: String,
+    pub account_id: String,
+    pub external_id: String,
+    pub title: String,
+    pub start_at: String,
+    pub end_at: String,
+    pub status: CalendarSlotStatus,
+    pub rsvp_status: RsvpStatus,
+    pub hidden_locally: bool,
+}
+
+impl From<&CalendarSlot> for CalendarSlotDto {
+    fn from(s: &CalendarSlot) -> Self {
+        Self {
+            id: s.id.clone(),
+            account_id: s.account_id.clone(),
+            external_id: s.external_id.clone(),
+            title: s.title.clone(),
+            start_at: fmt_utc_iso(s.start_at),
+            end_at: fmt_utc_iso(s.end_at),
+            status: s.status,
+            rsvp_status: s.rsvp_status,
+            hidden_locally: s.hidden_locally,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ScheduleBlockDto {
+    pub id: String,
+    pub workday_date: String,
+    pub title: String,
+    pub block_type: BlockType,
+    pub task_id: Option<String>,
+    pub calendar_slot_id: Option<String>,
+    pub start_at: String,
+    pub end_at: String,
+    pub status: BlockStatus,
+    pub source: BlockSource,
+}
+
+impl From<&ScheduleBlock> for ScheduleBlockDto {
+    fn from(b: &ScheduleBlock) -> Self {
+        Self {
+            id: b.id.clone(),
+            workday_date: b.workday_date.clone(),
+            title: b.title.clone(),
+            block_type: b.block_type,
+            task_id: b.task_id.clone(),
+            calendar_slot_id: b.calendar_slot_id.clone(),
+            start_at: fmt_utc_iso(b.start_at),
+            end_at: fmt_utc_iso(b.end_at),
+            status: b.status,
+            source: b.source,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkdaySessionDto {
+    pub workday_date: String,
+    pub status: WorkdayStatus,
+    pub clock_in_at: Option<String>,
+    pub lunch_out_at: Option<String>,
+    pub lunch_in_at: Option<String>,
+    pub clock_out_at: Option<String>,
+    pub target_work_min: i64,
+    pub actual_work_min: i64,
+    pub lunch_delta_min: i64,
+    pub sleep_gap_min: i64,
+    pub balance_min: i64,
+    pub expected_exit_at: Option<String>,
+    pub lunch_actual_min: i64,
+    pub overtime_authorized_min: i64,
+    pub overtime_exceeds_cap: bool,
+}
+
+impl From<&WorkdaySession> for WorkdaySessionDto {
+    fn from(s: &WorkdaySession) -> Self {
+        Self {
+            workday_date: s.workday_date.clone(),
+            status: s.status,
+            clock_in_at: s.clock_in_at.map(fmt_utc_iso),
+            lunch_out_at: s.lunch_out_at.map(fmt_utc_iso),
+            lunch_in_at: s.lunch_in_at.map(fmt_utc_iso),
+            clock_out_at: s.clock_out_at.map(fmt_utc_iso),
+            target_work_min: s.target_work_min,
+            actual_work_min: s.actual_work_min,
+            lunch_delta_min: s.lunch_delta_min,
+            sleep_gap_min: s.sleep_gap_min,
+            balance_min: s.balance_min,
+            expected_exit_at: s.expected_exit_at.map(fmt_utc_iso),
+            lunch_actual_min: s.lunch_actual_min,
+            overtime_authorized_min: s.overtime_authorized_min,
+            overtime_exceeds_cap: s.overtime_exceeds_cap,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WellnessDailyLogDto {
+    pub workday_date: String,
+    pub water_cups: i64,
+    pub water_goal: i64,
+    pub stretch_count: i64,
+    pub stretch_goal: i64,
+    pub pomodoros_done: i64,
+}
+
+impl From<WellnessDailyLogRecord> for WellnessDailyLogDto {
+    fn from(r: WellnessDailyLogRecord) -> Self {
+        Self {
+            workday_date: r.workday_date,
+            water_cups: r.water_cups,
+            water_goal: r.water_goal,
+            stretch_count: r.stretch_count,
+            stretch_goal: r.stretch_goal,
+            pomodoros_done: r.pomodoros_done,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OvertimeLogDto {
+    pub id: String,
+    pub workday_date: String,
+    pub started_at: String,
+    pub ended_at: Option<String>,
+    pub minutes_logged: i64,
+    pub reason: Option<String>,
+}
+
+impl From<OvertimeLogRecord> for OvertimeLogDto {
+    fn from(r: OvertimeLogRecord) -> Self {
+        Self {
+            id: r.id,
+            workday_date: r.workday_date,
+            started_at: r.started_at,
+            ended_at: r.ended_at,
+            minutes_logged: r.minutes_logged,
+            reason: r.reason,
+        }
+    }
+}
+
+impl From<&OvertimeLog> for OvertimeLogRecord {
+    fn from(l: &OvertimeLog) -> Self {
+        Self {
+            id: l.id.clone(),
+            workday_date: l.workday_date.clone(),
+            started_at: fmt_utc_iso(l.started_at),
+            ended_at: l.ended_at.map(fmt_utc_iso),
+            minutes_logged: l.minutes_logged,
+            reason: l.reason.clone(),
+        }
+    }
+}
+
+pub type TimerSnapshotDto = TimerSnapshot;
+pub type DndStateDto = DndState;
+pub type MonitorRectDto = MonitorRect;
+pub type WidgetBoundsDto = WidgetBounds;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RuntimeMetricsDto {
+    pub startup_ms: u64,
+    pub idle_ram_mb: Option<f64>,
+    pub app_version: String,
+    pub release_channel: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct LocalEventDraft {
+    pub workday_date: String,
+    pub title: String,
+    pub start_time: String,
+    pub duration_min: i64,
+    pub block_type: BlockType,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ConnectIcsInput {
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ConnectOAuthInput {
+    pub provider: String,
+    pub label: String,
+    pub client_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BootstrapState {
+    pub workday_date: String,
+    pub onboarding_completed: bool,
+    pub settings: WorkdaySettings,
+    pub session: WorkdaySessionDto,
+    pub wellness: WellnessDailyLogDto,
+    pub overtime_logs: Vec<OvertimeLogDto>,
+    pub accounts: Vec<AccountDto>,
+    pub calendar_slots: Vec<CalendarSlotDto>,
+    pub blocks: Vec<ScheduleBlockDto>,
+    pub timer: TimerSnapshotDto,
+    pub dnd: DndStateDto,
+    pub pending_sleep_gap: Option<SleepGapDetectedEvent>,
+    pub metrics: RuntimeMetricsDto,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TimerTickEvent {
+    pub state: TimerRunState,
+    pub remaining_sec: u64,
+    pub active_block_id: Option<String>,
+    pub active_block_title: Option<String>,
+    pub active_block_type: Option<BlockType>,
+    pub total_sec: u64,
+    pub next_hint: Option<String>,
+}
+
+impl From<&TimerSnapshot> for TimerTickEvent {
+    fn from(s: &TimerSnapshot) -> Self {
+        Self {
+            state: s.state,
+            remaining_sec: s.remaining_sec,
+            active_block_id: s.active_block_id.clone(),
+            active_block_title: s.active_block_title.clone(),
+            active_block_type: s.active_block_type,
+            total_sec: s.total_sec,
+            next_hint: s.next_hint.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ScheduleUpdatedEvent {
+    pub workday_date: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TimecardUpdatedEvent {
+    pub workday_date: String,
+    pub balance_min: i64,
+    pub lunch_delta_min: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SyncStatusEvent {
+    pub account_id: String,
+    pub status: String,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SleepGapDetectedEvent {
+    pub gap_min: i64,
+    pub slept_at_utc: String,
+    pub woke_at_utc: String,
+}
+
+pub fn settings_from_record(r: SettingsRecord) -> WorkdaySettings {
+    WorkdaySettings {
+        start_time: r.start_time,
+        end_time: r.end_time,
+        workdays_csv: r.workdays_csv,
+        max_overtime_min: r.max_overtime_min,
+        country_code: r.country_code,
+        pomodoro_min: r.pomodoro_min,
+        short_break_min: r.short_break_min,
+        long_break_min: r.long_break_min,
+        cycles_before_long: r.cycles_before_long,
+        water_goal_cups: r.water_goal_cups,
+        water_cup_ml: r.water_cup_ml,
+        stretch_goal_count: r.stretch_goal_count,
+        stretch_interval_min: r.stretch_interval_min,
+        bundle_micro_breaks: r.bundle_micro_breaks,
+        coffee_time: r.coffee_time,
+        coffee_enabled: r.coffee_enabled,
+        lunch_time: r.lunch_time,
+        lunch_duration_min: r.lunch_duration_min,
+        lunch_tolerance_min: r.lunch_tolerance_min,
+        snack_time: r.snack_time,
+        snack_enabled: r.snack_enabled,
+        auto_dnd_meetings: r.auto_dnd_meetings,
+        tier3_break_overlay: r.tier3_break_overlay,
+        widget_fade_idle: r.widget_fade_idle,
+        theme: ThemeMode::from_str(&r.theme).unwrap_or(ThemeMode::System),
+        locale: Locale::from_str(&r.locale).unwrap_or(Locale::PtBr),
+    }
+}
+
+pub fn settings_to_record(s: &WorkdaySettings) -> SettingsRecord {
+    SettingsRecord {
+        start_time: s.start_time.clone(),
+        end_time: s.end_time.clone(),
+        workdays_csv: s.workdays_csv.clone(),
+        max_overtime_min: s.max_overtime_min,
+        country_code: s.country_code.clone(),
+        pomodoro_min: s.pomodoro_min,
+        short_break_min: s.short_break_min,
+        long_break_min: s.long_break_min,
+        cycles_before_long: s.cycles_before_long,
+        water_goal_cups: s.water_goal_cups,
+        water_cup_ml: s.water_cup_ml,
+        stretch_goal_count: s.stretch_goal_count,
+        stretch_interval_min: s.stretch_interval_min,
+        bundle_micro_breaks: s.bundle_micro_breaks,
+        coffee_time: s.coffee_time.clone(),
+        coffee_enabled: s.coffee_enabled,
+        lunch_time: s.lunch_time.clone(),
+        lunch_duration_min: s.lunch_duration_min,
+        lunch_tolerance_min: s.lunch_tolerance_min,
+        snack_time: s.snack_time.clone(),
+        snack_enabled: s.snack_enabled,
+        auto_dnd_meetings: s.auto_dnd_meetings,
+        tier3_break_overlay: s.tier3_break_overlay,
+        widget_fade_idle: s.widget_fade_idle,
+        theme: s.theme.as_str().to_string(),
+        locale: s.locale.as_str().to_string(),
+    }
+}
+
+pub fn session_from_record(
+    r: WorkdaySessionRecord,
+    settings: &WorkdaySettings,
+    overtime_authorized_min: i64,
+) -> WorkdaySession {
+    let lunch_actual_min = if r.lunch_out_at.is_some() && r.lunch_in_at.is_some() {
+        let out_dt = r.lunch_out_at.as_deref().and_then(parse_utc_iso);
+        let in_dt = r.lunch_in_at.as_deref().and_then(parse_utc_iso);
+        match (out_dt, in_dt) {
+            (Some(o), Some(i)) => (i - o).num_minutes().max(0),
+            _ => (settings.lunch_duration_min + r.lunch_delta_min).max(0),
+        }
+    } else if r.lunch_delta_min != 0 {
+        (settings.lunch_duration_min + r.lunch_delta_min).max(0)
+    } else {
+        0
+    };
+
+    let mut session = WorkdaySession {
+        workday_date: r.workday_date,
+        status: WorkdayStatus::from_str(&r.status).unwrap_or(WorkdayStatus::NotStarted),
+        clock_in_at: r.clock_in_at.as_deref().and_then(parse_utc_iso),
+        lunch_out_at: r.lunch_out_at.as_deref().and_then(parse_utc_iso),
+        lunch_in_at: r.lunch_in_at.as_deref().and_then(parse_utc_iso),
+        clock_out_at: r.clock_out_at.as_deref().and_then(parse_utc_iso),
+        target_work_min: r.target_work_min,
+        actual_work_min: r.actual_work_min,
+        lunch_delta_min: r.lunch_delta_min,
+        sleep_gap_min: r.sleep_gap_min,
+        balance_min: r.balance_min,
+        expected_exit_at: None,
+        lunch_actual_min,
+        overtime_authorized_min,
+        overtime_exceeds_cap: overtime_authorized_min > settings.max_overtime_min,
+    };
+    session.recompute_expected_exit(settings);
+    session
+}
+
+pub fn session_to_record(s: &WorkdaySession) -> WorkdaySessionRecord {
+    WorkdaySessionRecord {
+        workday_date: s.workday_date.clone(),
+        status: s.status.as_str().to_string(),
+        clock_in_at: s.clock_in_at.map(fmt_utc_iso),
+        lunch_out_at: s.lunch_out_at.map(fmt_utc_iso),
+        lunch_in_at: s.lunch_in_at.map(fmt_utc_iso),
+        clock_out_at: s.clock_out_at.map(fmt_utc_iso),
+        target_work_min: s.target_work_min,
+        actual_work_min: s.actual_work_min,
+        lunch_delta_min: s.lunch_delta_min,
+        sleep_gap_min: s.sleep_gap_min,
+        balance_min: s.balance_min,
+    }
+}
+
+pub fn slot_from_record(r: CalendarSlotRecord) -> Option<CalendarSlot> {
+    Some(CalendarSlot {
+        id: r.id,
+        account_id: r.account_id,
+        external_id: r.external_id,
+        title: r.title,
+        start_at: parse_utc_iso(&r.start_at)?,
+        end_at: parse_utc_iso(&r.end_at)?,
+        status: CalendarSlotStatus::from_str(&r.status).unwrap_or(CalendarSlotStatus::Busy),
+        rsvp_status: RsvpStatus::from_str(&r.rsvp_status).unwrap_or(RsvpStatus::None),
+        hidden_locally: r.hidden_locally,
+    })
+}
+
+pub fn block_from_record(r: ScheduleBlockRecord) -> Option<ScheduleBlock> {
+    Some(ScheduleBlock {
+        id: r.id,
+        workday_date: r.workday_date,
+        title: r.title,
+        block_type: BlockType::from_str(&r.block_type).unwrap_or(BlockType::Pomodoro),
+        task_id: r.task_id,
+        calendar_slot_id: r.calendar_slot_id,
+        start_at: parse_utc_iso(&r.start_at)?,
+        end_at: parse_utc_iso(&r.end_at)?,
+        status: BlockStatus::from_str(&r.status).unwrap_or(BlockStatus::Planned),
+        source: BlockSource::from_str(&r.source).unwrap_or(BlockSource::Deterministic),
+    })
+}
+
+pub fn block_to_record(b: &ScheduleBlock) -> ScheduleBlockRecord {
+    ScheduleBlockRecord {
+        id: b.id.clone(),
+        workday_date: b.workday_date.clone(),
+        title: b.title.clone(),
+        block_type: b.block_type.as_str().to_string(),
+        task_id: b.task_id.clone(),
+        calendar_slot_id: b.calendar_slot_id.clone(),
+        start_at: fmt_utc_iso(b.start_at),
+        end_at: fmt_utc_iso(b.end_at),
+        status: b.status.as_str().to_string(),
+        source: b.source.as_str().to_string(),
+    }
+}
+
+pub fn release_channel_from_version(version: &str) -> &'static str {
+    if version.contains("-alpha") {
+        "alpha"
+    } else if version.contains("-beta") {
+        "beta"
+    } else if version.contains("-rc") {
+        "rc"
+    } else {
+        "official"
+    }
+}

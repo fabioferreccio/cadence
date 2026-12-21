@@ -1,1 +1,142 @@
+pub mod application;
+pub mod domain;
 pub mod infrastructure;
+pub mod presentation;
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use tauri::Manager;
+
+use crate::application::ports::SecretStore;
+use crate::application::services::CadenceAppService;
+use crate::infrastructure::adapters::{
+    GoogleCalendarAdapter, IcsFeedAdapter, OsKeychainSecretStore, OutlookCalendarAdapter,
+    SystemClock,
+};
+use crate::infrastructure::db::Database;
+use crate::presentation::commands::{
+    apply_mini_widget_visibility, authorize_overtime, clamp_widget_bounds, complete_onboarding,
+    connect_ics_account, connect_oauth_account, create_local_event, disconnect_account,
+    get_bootstrap_state, hide_calendar_slot, log_wellness, punch_timecard, resolve_sleep_gap,
+    save_settings, set_manual_dnd, set_mini_widget_visibility, sync_calendars, timer_action,
+    SharedService,
+};
+use crate::presentation::events::{
+    emit_schedule_updated, emit_sleep_gap_detected, emit_sync_status, emit_timer_tick,
+};
+use crate::presentation::shortcuts::register_global_shortcuts;
+use crate::presentation::tray::{setup_tray, update_tray_state};
+
+pub fn run() {
+    let startup_start = Instant::now();
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .setup(move |app| {
+            let app_data_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::path::PathBuf::from("."));
+            let db_path = app_data_dir.join("cadence.db");
+            let db = Database::open(&db_path)?;
+
+            let clock = Arc::new(SystemClock::new());
+            let secret_store: Arc<dyn SecretStore> = Arc::new(OsKeychainSecretStore::new());
+            let ics_provider = Arc::new(IcsFeedAdapter::new());
+            let google_provider = Arc::new(GoogleCalendarAdapter::new(secret_store.clone()));
+            let outlook_provider = Arc::new(OutlookCalendarAdapter::new(secret_store.clone()));
+
+            let startup_ms = startup_start.elapsed().as_millis() as u64;
+            let service: SharedService = Arc::new(
+                CadenceAppService::new(
+                    db,
+                    clock,
+                    secret_store,
+                    ics_provider,
+                    google_provider,
+                    outlook_provider,
+                    startup_ms,
+                )
+                .map_err(|e| std::io::Error::other(e.sanitized_message()))?,
+            );
+
+            app.manage(service.clone());
+
+            setup_tray(app.handle())?;
+            register_global_shortcuts(app.handle());
+
+            if let Ok(state) = service.get_bootstrap_state() {
+                update_tray_state(app.handle(), &state.timer, &state.dnd);
+            }
+
+            // 1-second authoritative timer tick & Auto-DND evaluation loop.
+            let tick_app = app.handle().clone();
+            let tick_service = service.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut interval = tokio::time::interval(Duration::from_secs(1));
+                let mut last_hide_widget = false;
+                loop {
+                    interval.tick().await;
+                    if let Ok(result) = tick_service.tick() {
+                        if let Some(ev) = result.timer_event {
+                            emit_timer_tick(&tick_app, &ev);
+                        }
+                        if let Some(gap) = result.sleep_gap_event {
+                            emit_sleep_gap_detected(&tick_app, &gap);
+                        }
+                        if let Some(date) = result.schedule_updated_date {
+                            emit_schedule_updated(&tick_app, &date);
+                        }
+                        if result.dnd.hide_mini_widget && !last_hide_widget {
+                            apply_mini_widget_visibility(&tick_app, false);
+                        }
+                        last_hide_widget = result.dnd.hide_mini_widget;
+                        update_tray_state(&tick_app, &result.timer_snapshot, &result.dnd);
+                    }
+                }
+            });
+
+            // 15-minute background calendar sync loop.
+            let sync_app = app.handle().clone();
+            let sync_service = service;
+            tauri::async_runtime::spawn(async move {
+                let mut interval = tokio::time::interval(Duration::from_secs(15 * 60));
+                // Skip immediate first tick so startup stays instant.
+                interval.tick().await;
+                loop {
+                    interval.tick().await;
+                    if let Ok(outcome) = sync_service.sync_calendars().await {
+                        for ev in &outcome.events {
+                            emit_sync_status(&sync_app, ev);
+                        }
+                        emit_schedule_updated(&sync_app, &outcome.workday_date);
+                    }
+                }
+            });
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_bootstrap_state,
+            save_settings,
+            complete_onboarding,
+            punch_timecard,
+            authorize_overtime,
+            log_wellness,
+            timer_action,
+            create_local_event,
+            hide_calendar_slot,
+            set_manual_dnd,
+            sync_calendars,
+            connect_ics_account,
+            connect_oauth_account,
+            disconnect_account,
+            resolve_sleep_gap,
+            set_mini_widget_visibility,
+            clamp_widget_bounds,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Cadence");
+}
