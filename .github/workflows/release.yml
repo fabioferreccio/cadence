@@ -27,8 +27,30 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-22.04
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Compute Target OS Matrix
+        id: set-matrix
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PLATFORM: ${{ github.event.inputs.platform }}
+        run: |
+          WIN='{"key":"windows","platform":"windows-latest","args":"","artifact_name":"cadence-windows","tauri_cache_path":"~/AppData/Local/tauri"}'
+          MAC='{"key":"macos","platform":"macos-latest","args":"--target universal-apple-darwin","artifact_name":"cadence-macos","tauri_cache_path":"~/Library/Caches/tauri"}'
+          LIN='{"key":"linux","platform":"ubuntu-22.04","args":"","artifact_name":"cadence-linux","tauri_cache_path":"~/.cache/tauri"}'
+          if [ "$EVENT_NAME" != "workflow_dispatch" ] || [ "$INPUT_PLATFORM" = "all" ] || [ -z "$INPUT_PLATFORM" ]; then
+            echo "matrix={\"include\":[$WIN,$MAC,$LIN]}" >> "$GITHUB_OUTPUT"
+          elif [ "$INPUT_PLATFORM" = "windows" ]; then
+            echo "matrix={\"include\":[$WIN]}" >> "$GITHUB_OUTPUT"
+          elif [ "$INPUT_PLATFORM" = "macos" ]; then
+            echo "matrix={\"include\":[$MAC]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix={\"include\":[$LIN]}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Linux System Dependencies
         run: |
@@ -71,28 +93,8 @@ jobs:
     needs: verify
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - key: windows
-            platform: windows-latest
-            args: ''
-            artifact_name: cadence-windows
-            tauri_cache_path: ~\AppData\Local\tauri
-          - key: macos
-            platform: macos-latest
-            args: '--target universal-apple-darwin'
-            artifact_name: cadence-macos
-            tauri_cache_path: ~/Library/Caches/tauri
-          - key: linux
-            platform: ubuntu-22.04
-            args: ''
-            artifact_name: cadence-linux
-            tauri_cache_path: ~/.cache/tauri
+      matrix: ${{ fromJson(needs.verify.outputs.matrix) }}
 
-    if: >-
-      github.event_name == 'push' ||
-      github.event.inputs.platform == 'all' ||
-      github.event.inputs.platform == matrix.key
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
