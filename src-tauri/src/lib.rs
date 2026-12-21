@@ -67,10 +67,16 @@ pub fn run() {
             )
             .map_err(|e| std::io::Error::other(e.sanitized_message()))?
             .with_holiday_provider(holiday_provider);
-            app_service.seed_skills_to_home_dir();
             let service: SharedService = Arc::new(app_service);
 
+            // Manage state BEFORE showing the main window or seeding skills so
+            // frontend IPC calls never hit `state not managed for field 'service'`.
             app.manage(service.clone());
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.show();
+            }
+
+            service.seed_skills_to_home_dir();
 
             setup_tray(app.handle())?;
             register_global_shortcuts(app.handle());
@@ -125,6 +131,15 @@ pub fn run() {
             });
 
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Ensure closing `main` (including OS/NSIS WM_CLOSE) exits the entire
+            // process cleanly instead of leaving the hidden `mini-widget` alive.
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { .. } = event {
+                    window.app_handle().exit(0);
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_bootstrap_state,

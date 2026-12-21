@@ -16,6 +16,9 @@ This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0
 - **i18n & Integrations UI**: New `Dev & Messaging` PAT tab in `IntegrationsModal`, real Dev & Messaging status row in `ConnectionsCard`, and full 4-locale (`en`, `pt-BR`, `es`, `it`) coverage.
 
 ### Fixes
+- Configured Windows NSIS per-user install mode (`installMode: "currentUser"`) and clean process exit on `main` window `CloseRequested` so uninstalling or upgrading Cadence no longer fails with `Insufficient permissions to close Cadence` / `Failed to kill Cadence`.
+- Eliminated startup `state not managed for field 'service'` race condition by calling `app.manage(service)` before showing the `main` window and adding bounded retry to `useBootstrapState`.
+- Localized deterministic schedule block titles (`Break · Water`, `Break · Water + Stretch`, `Long Break`, `Lunch Break`, `Morning/Afternoon Triage`) across all 4 locales (`en`, `pt-BR`, `es`, `it`).
 - Deduplicated connected accounts by `account.id` in `useConnectIcsAccount` and `useConnectOAuthAccount` TanStack Query cache updates to prevent duplicate React keys on concurrent `cadence://sync-status` refetches.
 
 ### Performance

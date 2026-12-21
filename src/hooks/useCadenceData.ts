@@ -36,6 +36,8 @@ export function useBootstrapState() {
   return useQuery({
     queryKey: CADENCE_BOOTSTRAP_KEY,
     queryFn: () => client.getBootstrapState(),
+    retry: 3,
+    retryDelay: 250,
   });
 }
 

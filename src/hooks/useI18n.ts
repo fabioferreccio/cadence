@@ -2786,3 +2786,62 @@ export function formatDateHeading(dateIso: string, locale: Locale): string {
     timeZone: 'UTC',
   }).format(date);
 }
+
+const DETERMINISTIC_BLOCK_TITLES: Record<Locale, Record<string, string>> = {
+  en: {
+    'Break · Water': 'Break · Water',
+    'Break · Water + Stretch': 'Break · Water + Stretch',
+    'Break · Stretch': 'Break · Stretch',
+    'Short Break': 'Short Break',
+    'Long Break': 'Long Break',
+    'Lunch Break': 'Lunch Break',
+    'Lunch': 'Lunch',
+    'Morning Coffee': 'Morning Coffee',
+    'Afternoon Snack': 'Afternoon Snack',
+    'Morning Triage': 'Morning Triage',
+    'Afternoon Triage': 'Afternoon Triage',
+  },
+  'pt-BR': {
+    'Break · Water': 'Pausa · Água',
+    'Break · Water + Stretch': 'Pausa · Água + Alongamento',
+    'Break · Stretch': 'Pausa · Alongamento',
+    'Short Break': 'Pausa Curta',
+    'Long Break': 'Pausa Longa',
+    'Lunch Break': 'Pausa para Almoço',
+    'Lunch': 'Almoço',
+    'Morning Coffee': 'Café da Manhã',
+    'Afternoon Snack': 'Lanche da Tarde',
+    'Morning Triage': 'Triagem da Manhã',
+    'Afternoon Triage': 'Triagem da Tarde',
+  },
+  es: {
+    'Break · Water': 'Pausa · Agua',
+    'Break · Water + Stretch': 'Pausa · Agua + Estiramiento',
+    'Break · Stretch': 'Pausa · Estiramiento',
+    'Short Break': 'Pausa Corta',
+    'Long Break': 'Pausa Larga',
+    'Lunch Break': 'Pausa de Almuerzo',
+    'Lunch': 'Almuerzo',
+    'Morning Coffee': 'Café de la Mañana',
+    'Afternoon Snack': 'Merienda de la Tarde',
+    'Morning Triage': 'Triaje Matutino',
+    'Afternoon Triage': 'Triaje Vespertino',
+  },
+  it: {
+    'Break · Water': 'Pausa · Acqua',
+    'Break · Water + Stretch': 'Pausa · Acqua + Stretching',
+    'Break · Stretch': 'Pausa · Stretching',
+    'Short Break': 'Pausa Breve',
+    'Long Break': 'Pausa Lunga',
+    'Lunch Break': 'Pausa Pranzo',
+    'Lunch': 'Pranzo',
+    'Morning Coffee': 'Caffè del Mattino',
+    'Afternoon Snack': 'Spuntino Pomeridiano',
+    'Morning Triage': 'Triage Mattutino',
+    'Afternoon Triage': 'Triage Pomeridiano',
+  },
+};
+
+export function localizeBlockTitle(title: string, locale: Locale): string {
+  return DETERMINISTIC_BLOCK_TITLES[locale]?.[title] ?? title;
+}

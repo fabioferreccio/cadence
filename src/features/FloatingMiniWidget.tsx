@@ -8,7 +8,12 @@ import type {
   TimerSnapshot,
 } from '../api/cadenceClient';
 import { getBlockCategory, getCategoryColorVar } from '../components/blockMeta';
-import { formatCountdown, formatTimeFromIso, type Translations } from '../hooks/useI18n';
+import {
+  formatCountdown,
+  formatTimeFromIso,
+  localizeBlockTitle,
+  type Translations,
+} from '../hooks/useI18n';
 
 export interface FloatingMiniWidgetProps {
   timer: TimerSnapshot;
@@ -69,8 +74,13 @@ export function FloatingMiniWidget({
             >
               {formatCountdown(timer.remaining_sec)}
             </span>
-            <span className="truncate text-[11px] font-semibold" title={timer.active_block_title ?? ''}>
-              {timer.active_block_title ?? t.timer.noActiveBlock}
+            <span
+              className="truncate text-[11px] font-semibold"
+              title={timer.active_block_title ? localizeBlockTitle(timer.active_block_title, locale) : ''}
+            >
+              {timer.active_block_title
+                ? localizeBlockTitle(timer.active_block_title, locale)
+                : t.timer.noActiveBlock}
             </span>
           </div>
           {timer.next_hint ? (

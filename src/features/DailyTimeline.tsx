@@ -19,7 +19,12 @@ import {
   getCategoryTextVar,
   type TimelineFilter,
 } from '../components/blockMeta';
-import { formatDateHeading, formatTimeFromIso, type Translations } from '../hooks/useI18n';
+import {
+  formatDateHeading,
+  formatTimeFromIso,
+  localizeBlockTitle,
+  type Translations,
+} from '../hooks/useI18n';
 import { ActiveTimerStrip } from './ActiveTimerStrip';
 
 export interface RebalanceNotice {
@@ -316,9 +321,9 @@ export function DailyTimeline({
                 <div className="min-w-0">
                   <div
                     className={`truncate text-sm font-semibold ${isDone ? 'line-through' : ''}`}
-                    title={block.title}
+                    title={localizeBlockTitle(block.title, locale)}
                   >
-                    {block.title}
+                    {localizeBlockTitle(block.title, locale)}
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     <span
