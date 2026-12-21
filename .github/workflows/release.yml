@@ -38,18 +38,23 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_PLATFORM: ${{ github.event.inputs.platform }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           WIN='{"key":"windows","platform":"windows-latest","args":"","artifact_name":"cadence-windows","tauri_cache_path":"~/AppData/Local/tauri"}'
           MAC='{"key":"macos","platform":"macos-latest","args":"--target universal-apple-darwin","artifact_name":"cadence-macos","tauri_cache_path":"~/Library/Caches/tauri"}'
           LIN='{"key":"linux","platform":"ubuntu-22.04","args":"","artifact_name":"cadence-linux","tauri_cache_path":"~/.cache/tauri"}'
-          if [ "$EVENT_NAME" != "workflow_dispatch" ] || [ "$INPUT_PLATFORM" = "all" ] || [ -z "$INPUT_PLATFORM" ]; then
-            echo "matrix={\"include\":[$WIN,$MAC,$LIN]}" >> "$GITHUB_OUTPUT"
-          elif [ "$INPUT_PLATFORM" = "windows" ]; then
-            echo "matrix={\"include\":[$WIN]}" >> "$GITHUB_OUTPUT"
-          elif [ "$INPUT_PLATFORM" = "macos" ]; then
-            echo "matrix={\"include\":[$MAC]}" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            case "${INPUT_PLATFORM:-all}" in
+              windows) echo "matrix={\"include\":[$WIN]}" >> "$GITHUB_OUTPUT" ;;
+              macos)   echo "matrix={\"include\":[$MAC]}" >> "$GITHUB_OUTPUT" ;;
+              linux)   echo "matrix={\"include\":[$LIN]}" >> "$GITHUB_OUTPUT" ;;
+              *)       echo "matrix={\"include\":[$WIN,$MAC,$LIN]}" >> "$GITHUB_OUTPUT" ;;
+            esac
+          elif [[ "$REF_NAME" =~ -(alpha|beta|rc)(\.[0-9]+)?$ ]]; then
+            echo "Prerelease tag ($REF_NAME): skipping macOS universal runner to save free-tier minutes."
+            echo "matrix={\"include\":[$WIN,$LIN]}" >> "$GITHUB_OUTPUT"
           else
-            echo "matrix={\"include\":[$LIN]}" >> "$GITHUB_OUTPUT"
+            echo "matrix={\"include\":[$WIN,$MAC,$LIN]}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Install Linux System Dependencies

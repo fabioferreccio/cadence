@@ -23,7 +23,7 @@ This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0
 
 ### Performance
 - Trimmed `tokio` features (`full` → minimal required set) and added `[profile.release]` (`debug = false`, `strip = "symbols"`, `incremental = false`) in `src-tauri/Cargo.toml`.
-- Added `swatinem/rust-cache@v2`, `actions/cache@v6` for Tauri bundler tools (`WiX`/`NSIS`/`linuxdeploy`), `CARGO_INCREMENTAL=0`, Node 24-ready actions (`checkout@v7`, `setup-node@v7`, `pnpm/action-setup@v6`), and selective `workflow_dispatch` OS filter in `.github/workflows/release.yml`.
+- Added `swatinem/rust-cache@v2`, `actions/cache@v6` for Tauri bundler tools (`WiX`/`NSIS`/`linuxdeploy`), `CARGO_INCREMENTAL=0`, Node 24-ready actions (`checkout@v7`, `setup-node@v7`, `pnpm/action-setup@v6`), selective `workflow_dispatch` OS filter, and automatic macOS skip on `alpha`/`beta`/`rc` prerelease tags in `.github/workflows/release.yml`.
 
 ## [0.2.0-beta.1] - 2026-12-21
 
