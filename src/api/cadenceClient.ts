@@ -678,8 +678,8 @@ export function createInMemoryCadenceClient(
     metrics: overrides.metrics ?? {
       startup_ms: 42,
       idle_ram_mb: null,
-      app_version: '0.1.0-alpha.1',
-      release_channel: 'alpha',
+      app_version: '0.1.0',
+      release_channel: 'official',
     },
   };
 

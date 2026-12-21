@@ -1,0 +1,122 @@
+name: Release (3-OS Tauri v2)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - run: pnpm install --frozen-lockfile
+      - name: Verify Version Parity
+        run: node scripts/bump-version.mjs --check
+      - name: Frontend Typecheck & Lint
+        run: pnpm run check
+      - name: Frontend Unit Tests
+        run: pnpm test
+      - name: Rust Format, Clippy & Tests
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+  build-and-release:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: ''
+            artifact_name: cadence-windows
+          - platform: macos-latest
+            args: '--target universal-apple-darwin'
+            artifact_name: cadence-macos
+          - platform: ubuntu-22.04
+            args: ''
+            artifact_name: cadence-linux
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect Release Channel
+        id: channel
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" =~ -(alpha|beta|rc)(\.[0-9]+)?$ ]]; then
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "channel=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "channel=official" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Linux System Dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build & Publish Tauri Installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Cadence ${{ github.ref_name }} (${{ steps.channel.outputs.channel }})'
+          releaseBody: 'Automated 3-OS build triggered by tag `${{ github.ref_name }}`. Check CHANGELOG.md for compatibility, features, and fixes.'
+          releaseDraft: false
+          prerelease: ${{ steps.channel.outputs.is_prerelease }}
+          args: ${{ matrix.args }}
+
+  checksums:
+    needs: build-and-release
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Generate and Upload SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p release-assets
+          gh release download "$TAG" --dir release-assets --pattern '*' --clobber
+          rm -f release-assets/SHA256SUMS.txt
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          gh release upload "$TAG" release-assets/SHA256SUMS.txt --clobber
