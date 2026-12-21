@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Plus, RefreshCw } from 'lucide-react';
+import { CalendarOff, Eye, EyeOff, Plus, RefreshCw, Sparkles } from 'lucide-react';
 import type {
   CalendarSlot,
   Locale,
+  LocalAiHealth,
   ScheduleBlock,
   TimerAction,
   TimerSnapshot,
@@ -19,6 +20,11 @@ import {
 import { formatDateHeading, formatTimeFromIso, type Translations } from '../hooks/useI18n';
 import { ActiveTimerStrip } from './ActiveTimerStrip';
 
+export interface RebalanceNotice {
+  source: 'local_ai' | 'deterministic_fallback';
+  rationale: string;
+}
+
 export interface DailyTimelineProps {
   workdayDate: string;
   settings: WorkdaySettings;
@@ -27,10 +33,16 @@ export interface DailyTimelineProps {
   timer: TimerSnapshot;
   isSyncing: boolean;
   isTimerPending: boolean;
+  isHolidayToday: boolean;
+  todayHolidayName: string | null;
+  localAiHealth: LocalAiHealth;
+  isRebalancing: boolean;
+  rebalanceNotice: RebalanceNotice | null;
   locale: Locale;
   t: Translations;
   onSync: () => void;
   onOpenNewEvent: () => void;
+  onRebalance: () => void;
   onHideSlot: (slotId: string, hidden: boolean) => void;
   onTimerAction: (action: TimerAction, snoozeMin?: number) => void;
 }
@@ -45,10 +57,16 @@ export function DailyTimeline({
   timer,
   isSyncing,
   isTimerPending,
+  isHolidayToday,
+  todayHolidayName,
+  localAiHealth,
+  isRebalancing,
+  rebalanceNotice,
   locale,
   t,
   onSync,
   onOpenNewEvent,
+  onRebalance,
   onHideSlot,
   onTimerAction,
 }: DailyTimelineProps) {
@@ -69,16 +87,39 @@ export function DailyTimeline({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-base font-semibold tracking-tight">
-            {t.timeline.title} · {formatDateHeading(workdayDate, locale)}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-base font-semibold tracking-tight">
+              {t.timeline.title} · {formatDateHeading(workdayDate, locale)}
+            </h1>
+            <span
+              data-testid="ai-mode-badge"
+              className="rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+              style={
+                localAiHealth.online
+                  ? {
+                      backgroundColor: 'var(--emerald-soft)',
+                      borderColor: 'var(--emerald-border)',
+                      color: 'var(--emerald-text)',
+                    }
+                  : {
+                      backgroundColor: 'var(--surface-2)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--muted)',
+                    }
+              }
+            >
+              {localAiHealth.online
+                ? t.timeline.aiOnlineBadge
+                : t.timeline.deterministicModeBadge}
+            </span>
+          </div>
           <p className="mt-0.5 text-xs tabular-nums" style={{ color: 'var(--muted)' }}>
             {t.timeline.workdaySummary} {settings.start_time}–{settings.end_time} · Pomodoro{' '}
             {settings.pomodoro_min}/{settings.short_break_min}/{settings.long_break_min}m
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={isSyncing}
@@ -110,8 +151,67 @@ export function DailyTimeline({
             <Plus size={13} aria-hidden="true" />
             {t.timeline.newEvent.replace(/^\+\s*/, '')}
           </button>
+          <button
+            type="button"
+            data-testid="ai-rebalance-btn"
+            disabled={isRebalancing}
+            onClick={onRebalance}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--focus)',
+              borderColor: 'var(--focus-border)',
+            }}
+          >
+            <Sparkles size={13} aria-hidden="true" />
+            {isRebalancing ? t.timeline.aiRebalancing : t.timeline.aiRebalance}
+          </button>
         </div>
       </div>
+
+      {isHolidayToday ? (
+        <div
+          role="status"
+          data-testid="holiday-banner"
+          className="flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs"
+          style={{
+            backgroundColor: 'var(--emerald-soft)',
+            borderColor: 'var(--emerald-border)',
+            color: 'var(--emerald-text)',
+          }}
+        >
+          <CalendarOff size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div>
+            <strong className="font-semibold">
+              {t.timeline.holidayBannerTitle}
+              {todayHolidayName ? ` — ${todayHolidayName}` : ''}
+            </strong>
+            <p className="mt-0.5 text-[11px] opacity-90">{t.timeline.holidayBannerBody}</p>
+          </div>
+        </div>
+      ) : null}
+
+      {rebalanceNotice ? (
+        <div
+          role="status"
+          data-testid="rebalance-notice"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs"
+          style={{
+            backgroundColor: 'var(--focus-soft)',
+            borderColor: 'var(--focus-border)',
+            color: 'var(--focus-text)',
+          }}
+        >
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <Sparkles size={13} aria-hidden="true" />
+            {rebalanceNotice.rationale}
+          </span>
+          <span className="rounded-full border px-2 py-0.5 text-[10px] font-semibold" style={{ borderColor: 'var(--focus-border)' }}>
+            {rebalanceNotice.source === 'local_ai'
+              ? t.timeline.rebalanceSourceAi
+              : t.timeline.rebalanceSourceDeterministic}
+          </span>
+        </div>
+      ) : null}
 
       <ActiveTimerStrip
         timer={timer}

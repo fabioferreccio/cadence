@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Account, CadenceClient, Locale, SleepGapDetectedEvent } from './api/cadenceClient';
 import { ActionableToast } from './components/ActionableToast';
 import { CalmBreakCard } from './components/CalmBreakCard';
 import { HeaderBar } from './components/HeaderBar';
 import { ConnectionsCard } from './features/ConnectionsCard';
-import { DailyTimeline } from './features/DailyTimeline';
+import { DailyTimeline, type RebalanceNotice } from './features/DailyTimeline';
 import { FloatingMiniWidget } from './features/FloatingMiniWidget';
 import { HealthCard } from './features/HealthCard';
-import { IntegrationsModal } from './features/modals/IntegrationsModal';
+import { IntegrationsModal, type IntegrationsTab } from './features/modals/IntegrationsModal';
 import { NewLocalEventModal } from './features/modals/NewLocalEventModal';
 import { OnboardingModal } from './features/modals/OnboardingModal';
+import { ReportsModal } from './features/modals/ReportsModal';
 import { SettingsModal, type SettingsTab } from './features/modals/SettingsModal';
 import { SleepGapModal } from './features/modals/SleepGapModal';
 import { WindDownModal } from './features/modals/WindDownModal';
@@ -26,6 +27,7 @@ import {
   useHideCalendarSlot,
   useLogWellness,
   usePunchTimecard,
+  useRebalanceDay,
   useResolveSleepGap,
   useSaveSettings,
   useSetManualDnd,
@@ -34,7 +36,7 @@ import {
   useTimerAction,
 } from './hooks/useCadenceData';
 import { useCadenceEvents } from './hooks/useCadenceEvents';
-import { useI18n } from './hooks/useI18n';
+import { detectOsLocale, suggestedCountryForLocale, useI18n } from './hooks/useI18n';
 import { useTheme } from './hooks/useTheme';
 
 function isMiniWidgetSurface(): boolean {
@@ -68,24 +70,43 @@ function CadenceShell() {
   const disconnectAccount = useDisconnectAccount();
   const resolveSleepGap = useResolveSleepGap();
   const setMiniWidgetVisibility = useSetMiniWidgetVisibility();
+  const rebalanceDay = useRebalanceDay();
+
+  const firstRunLocaleAppliedRef = useRef(false);
 
   const locale: Locale = state?.settings.locale ?? 'en';
   const t = useI18n(locale);
   const resolvedTheme = useTheme(state?.settings.theme ?? 'dark');
 
+  const [reportsOpen, setReportsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('workday');
   const [newEventOpen, setNewEventOpen] = useState(false);
   const [integrationsOpen, setIntegrationsOpen] = useState(false);
+  const [integrationsTab, setIntegrationsTab] = useState<IntegrationsTab>('calendars');
   const [reconnectAccount, setReconnectAccount] = useState<Account | null>(null);
   const [windDownOpen, setWindDownOpen] = useState(false);
   const [showMiniWidgetPreview, setShowMiniWidgetPreview] = useState(false);
   const [toastOpen, setToastOpen] = useState(false);
   const [calmBreakOpen, setCalmBreakOpen] = useState(false);
+  const [rebalanceNotice, setRebalanceNotice] = useState<RebalanceNotice | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  useEffect(() => {
+    if (!state || state.onboarding_completed || firstRunLocaleAppliedRef.current) return;
+    firstRunLocaleAppliedRef.current = true;
+    const detected = detectOsLocale();
+    if (detected !== state.settings.locale) {
+      saveSettings.mutate({
+        ...state.settings,
+        locale: detected,
+        country_code: suggestedCountryForLocale(detected),
+      });
+    }
+  }, [state, saveSettings]);
 
   useEffect(() => {
     if (miniWidgetOnly) {
@@ -164,8 +185,14 @@ function CadenceShell() {
     setSettingsOpen(true);
   };
 
+  const handleOpenIntegrations = (tab: IntegrationsTab = 'calendars', account: Account | null = null) => {
+    setReconnectAccount(account);
+    setIntegrationsTab(tab);
+    setIntegrationsOpen(true);
+  };
+
   const handleLocaleChange = (nextLocale: Locale) => {
-    // Locale and country_code remain strictly decoupled.
+    // Locale and country_code remain strictly decoupled after initial first-run defaults.
     saveSettings.mutate({
       ...state.settings,
       locale: nextLocale,
@@ -199,6 +226,17 @@ function CadenceShell() {
     setCalmBreakOpen(true);
   };
 
+  const handleRebalance = () => {
+    rebalanceDay.mutate(state.workday_date, {
+      onSuccess: (result) => {
+        setRebalanceNotice({
+          source: result.source,
+          rationale: result.rationale,
+        });
+      },
+    });
+  };
+
   return (
     <div className="flex min-h-screen flex-col">
       <HeaderBar
@@ -211,11 +249,9 @@ function CadenceShell() {
         onLocaleChange={handleLocaleChange}
         onToggleDnd={handleToggleDnd}
         onToggleTheme={handleToggleTheme}
+        onOpenReports={() => setReportsOpen(true)}
         onOpenSettings={() => handleOpenSettings('workday')}
-        onOpenIntegrations={() => {
-          setReconnectAccount(null);
-          setIntegrationsOpen(true);
-        }}
+        onOpenIntegrations={() => handleOpenIntegrations('calendars', null)}
         onOpenWindDown={() => setWindDownOpen(true)}
         onToggleMiniWidgetPreview={handleToggleMiniWidgetPreview}
         onPreviewToast={handlePreviewToast}
@@ -246,15 +282,12 @@ function CadenceShell() {
             accounts={state.accounts}
             syncingAccountIds={eventState.syncingAccountIds}
             syncErrors={eventState.syncErrors}
+            localAiHealth={state.local_ai_health}
+            localAiModel={state.local_ai_config.model}
             t={t}
-            onManage={() => {
-              setReconnectAccount(null);
-              setIntegrationsOpen(true);
-            }}
-            onReconnect={(account) => {
-              setReconnectAccount(account);
-              setIntegrationsOpen(true);
-            }}
+            onManage={() => handleOpenIntegrations('calendars', null)}
+            onOpenLocalAi={() => handleOpenIntegrations('ai', null)}
+            onReconnect={(account) => handleOpenIntegrations('calendars', account)}
           />
         </aside>
 
@@ -267,10 +300,16 @@ function CadenceShell() {
             timer={state.timer}
             isSyncing={isSyncing}
             isTimerPending={timerAction.isPending}
+            isHolidayToday={state.is_holiday_today}
+            todayHolidayName={state.today_holiday_name}
+            localAiHealth={state.local_ai_health}
+            isRebalancing={rebalanceDay.isPending}
+            rebalanceNotice={rebalanceNotice}
             locale={locale}
             t={t}
             onSync={() => syncCalendars.mutate()}
             onOpenNewEvent={() => setNewEventOpen(true)}
+            onRebalance={handleRebalance}
             onHideSlot={(slotId, hidden) => hideCalendarSlot.mutate({ slotId, hidden })}
             onTimerAction={(action, snoozeMin) => timerAction.mutate({ action, snoozeMin })}
           />
@@ -335,9 +374,17 @@ function CadenceShell() {
         }
       />
 
+      <ReportsModal
+        open={reportsOpen}
+        workdayDate={state.workday_date}
+        t={t}
+        onClose={() => setReportsOpen(false)}
+      />
+
       <SettingsModal
         open={settingsOpen}
         initialTab={settingsTab}
+        workdayDate={state.workday_date}
         settings={state.settings}
         isPending={saveSettings.isPending}
         t={t}
@@ -367,8 +414,10 @@ function CadenceShell() {
 
       <IntegrationsModal
         open={integrationsOpen}
+        initialTab={integrationsTab}
         accounts={state.accounts}
         reconnectAccount={reconnectAccount}
+        localAiHealth={state.local_ai_health}
         isPending={connectIcs.isPending || connectOAuth.isPending || disconnectAccount.isPending}
         isSyncing={isSyncing}
         t={t}

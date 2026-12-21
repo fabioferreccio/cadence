@@ -1,8 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AiAgentSkill,
+  BackupScope,
   BootstrapState,
   ConnectIcsInput,
   ConnectOAuthInput,
+  CustomHolidayInput,
+  HolidayScope,
+  ImportMode,
+  LocalAiConfig,
   LocalEventDraft,
   MonitorRect,
   SleepGapResolution,
@@ -13,6 +19,11 @@ import type {
 import { useCadenceClient } from './CadenceClientContext';
 
 export const CADENCE_BOOTSTRAP_KEY = ['cadence', 'bootstrap'] as const;
+export const CADENCE_DAILY_REPORT_KEY = ['cadence', 'reports', 'daily'] as const;
+export const CADENCE_MONTHLY_REPORT_KEY = ['cadence', 'reports', 'monthly'] as const;
+export const CADENCE_HOLIDAYS_KEY = ['cadence', 'holidays'] as const;
+export const CADENCE_LOCAL_AI_CONFIG_KEY = ['cadence', 'local-ai', 'config'] as const;
+export const CADENCE_AI_SKILLS_KEY = ['cadence', 'local-ai', 'skills'] as const;
 
 export function useBootstrapState() {
   const client = useCadenceClient();
@@ -29,6 +40,9 @@ export function useSaveSettings() {
     mutationFn: (settings: WorkdaySettings) => client.saveSettings(settings),
     onSuccess: (next) => {
       queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, next);
+      void queryClient.invalidateQueries({ queryKey: CADENCE_HOLIDAYS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
     },
   });
 }
@@ -54,6 +68,8 @@ export function usePunchTimecard() {
       queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
         prev ? { ...prev, session } : prev,
       );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
     },
   });
 }
@@ -79,6 +95,8 @@ export function useLogWellness() {
       queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
         prev ? { ...prev, wellness } : prev,
       );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
     },
   });
 }
@@ -94,6 +112,8 @@ export function useTimerAction() {
         prev ? { ...prev, timer } : prev,
       );
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
     },
   });
 }
@@ -107,6 +127,7 @@ export function useCreateLocalEvent() {
       queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
         prev ? { ...prev, blocks } : prev,
       );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
     },
   });
 }
@@ -225,5 +246,192 @@ export function useClampWidgetBounds() {
         input.height,
         input.monitors,
       ),
+  });
+}
+
+export function useDailyReport(workdayDate: string, enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: [...CADENCE_DAILY_REPORT_KEY, workdayDate],
+    queryFn: () => client.getDailyReport(workdayDate),
+    enabled: enabled && Boolean(workdayDate),
+  });
+}
+
+export function useMonthlyReport(yearMonth: string, enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: [...CADENCE_MONTHLY_REPORT_KEY, yearMonth],
+    queryFn: () => client.getMonthlyReport(yearMonth),
+    enabled: enabled && Boolean(yearMonth),
+  });
+}
+
+export function useExportReport() {
+  const client = useCadenceClient();
+  return useMutation({
+    mutationFn: (input: {
+      scope: 'daily' | 'monthly';
+      target: string;
+      format: 'csv' | 'markdown';
+    }) => client.exportReport(input.scope, input.target, input.format),
+  });
+}
+
+export function useExportBackup() {
+  const client = useCadenceClient();
+  return useMutation({
+    mutationFn: (scope: BackupScope) => client.exportBackup(scope),
+  });
+}
+
+export function useImportBackup() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { bundleJson: string; mode: ImportMode }) =>
+      client.importBackup(input.bundleJson, input.mode),
+    onSuccess: (result) => {
+      queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, result.state);
+      void queryClient.invalidateQueries({ queryKey: CADENCE_HOLIDAYS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_AI_SKILLS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
+  });
+}
+
+export function useHolidays(year: number, countryCode?: string, enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: [...CADENCE_HOLIDAYS_KEY, year, countryCode ?? 'default'],
+    queryFn: () => client.listHolidays(year, countryCode),
+    enabled,
+  });
+}
+
+export function useSyncHolidays() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (year: number) => client.syncHolidays(year),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_HOLIDAYS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
+  });
+}
+
+export function useAddCustomHoliday() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CustomHolidayInput) => client.addCustomHoliday(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_HOLIDAYS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
+  });
+}
+
+export function useDeleteHoliday() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { date: string; countryCode: string; scope: HolidayScope }) =>
+      client.deleteHoliday(input.date, input.countryCode, input.scope),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_HOLIDAYS_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
+  });
+}
+
+export function useLocalAiConfig(enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: CADENCE_LOCAL_AI_CONFIG_KEY,
+    queryFn: () => client.getLocalAiConfig(),
+    enabled,
+  });
+}
+
+export function useSaveLocalAiConfig() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (config: LocalAiConfig) => client.saveLocalAiConfig(config),
+    onSuccess: (next) => {
+      queryClient.setQueryData<LocalAiConfig>(CADENCE_LOCAL_AI_CONFIG_KEY, next);
+      queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
+        prev ? { ...prev, local_ai_config: next } : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+    },
+  });
+}
+
+export function useCheckLocalAiHealth() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => client.checkLocalAiHealth(),
+    onSuccess: (health) => {
+      queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
+        prev ? { ...prev, local_ai_health: health } : prev,
+      );
+    },
+  });
+}
+
+export function useAiSkills(enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: CADENCE_AI_SKILLS_KEY,
+    queryFn: () => client.listAiSkills(),
+    enabled,
+  });
+}
+
+export function useSaveAiSkill() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (skill: AiAgentSkill) => client.saveAiSkill(skill),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_AI_SKILLS_KEY });
+    },
+  });
+}
+
+export function useDeleteAiSkill() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => client.deleteAiSkill(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_AI_SKILLS_KEY });
+    },
+  });
+}
+
+export function useRebalanceDay() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (workdayDate: string) => client.rebalanceDay(workdayDate),
+    onSuccess: (result) => {
+      queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
+        prev ? { ...prev, blocks: result.blocks } : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+    },
   });
 }

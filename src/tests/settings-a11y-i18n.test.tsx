@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { createInMemoryCadenceClient } from '../api/cadenceClient';
+import { detectOsLocale, suggestedCountryForLocale } from '../hooks/useI18n';
 
 describe('Settings, Accessibility, Theme & Decoupled i18n', () => {
   it('switches locale independently without altering country_code', async () => {
@@ -45,7 +46,7 @@ describe('Settings, Accessibility, Theme & Decoupled i18n', () => {
     expect(document.body).toHaveClass('light');
   });
 
-  it('navigates all 3 Settings tabs with accessible roles and saves via Preferences modal', async () => {
+  it('navigates all 5 Settings tabs with accessible roles and saves via Preferences modal', async () => {
     // Arrange
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({ onboarding_completed: true });
@@ -59,18 +60,22 @@ describe('Settings, Accessibility, Theme & Decoupled i18n', () => {
     const waterGoalInput = await within(dialog).findByLabelText('Water goal (cups)');
     await user.clear(waterGoalInput);
     await user.type(waterGoalInput, '10');
+    const hadHolidaysTab = within(dialog).getByRole('tab', { name: 'Holidays' }).isConnected;
+    const hadBackupTab = within(dialog).getByRole('tab', { name: 'Backup & Data' }).isConnected;
     await user.click(within(dialog).getByRole('tab', { name: 'Desktop & Shortcuts' }));
     await user.selectOptions(within(dialog).getByLabelText('Interface language (locale)'), 'es');
     await user.click(within(dialog).getByRole('button', { name: 'Save Preferences' }));
     const esHeading = await screen.findByRole('heading', { name: 'Registro Diario' });
 
     // Assert
+    expect(hadHolidaysTab).toBe(true);
+    expect(hadBackupTab).toBe(true);
     expect(esHeading).toBeInTheDocument();
     expect(client.getState().settings.water_goal_cups).toBe(10);
     expect(client.getState().settings.country_code).toBe('BR');
   });
 
-  it('shows expired account Reconnect CTA and roadmap rows in ConnectionsCard', async () => {
+  it('shows expired account Reconnect CTA, real Local AI row, and v0.3.0 roadmap row in ConnectionsCard', async () => {
     // Arrange
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({
@@ -94,10 +99,25 @@ describe('Settings, Accessibility, Theme & Decoupled i18n', () => {
     await user.click(reconnectBtn);
     const dialog = await screen.findByRole('dialog', { name: 'Calendar Integrations' });
     const keychainNote = within(dialog).getByText(/OS Keychain/i);
+    const localAiRow = screen.getByTestId('connections-local-ai-row');
 
     // Assert
     expect(keychainNote).toBeInTheDocument();
-    expect(screen.getByText('Local AI · v0.2.0')).toBeInTheDocument();
+    expect(localAiRow).toHaveTextContent('Local AI');
+    expect(localAiRow).toHaveTextContent('Deterministic Mode');
     expect(screen.getByText('Slack FIFO & Dev Tasks · v0.3.0')).toBeInTheDocument();
+  });
+
+  it('maps OS locale strings and suggested holiday countries cleanly', () => {
+    // Arrange
+    const inputs = ['pt-BR', 'pt-PT', 'es-MX', 'it-IT', 'fr-FR'];
+
+    // Act
+    const locales = inputs.map((raw) => detectOsLocale(raw));
+    const countries = locales.map((loc) => suggestedCountryForLocale(loc));
+
+    // Assert
+    expect(locales).toEqual(['pt-BR', 'pt-BR', 'es', 'it', 'en']);
+    expect(countries).toEqual(['BR', 'BR', 'ES', 'IT', 'US']);
   });
 });

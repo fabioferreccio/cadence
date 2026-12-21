@@ -1,13 +1,16 @@
-import { RefreshCw } from 'lucide-react';
-import type { Account } from '../api/cadenceClient';
+import { RefreshCw, Sparkles } from 'lucide-react';
+import type { Account, LocalAiHealth } from '../api/cadenceClient';
 import type { Translations } from '../hooks/useI18n';
 
 export interface ConnectionsCardProps {
   accounts: Account[];
   syncingAccountIds: string[];
   syncErrors: Record<string, string>;
+  localAiHealth: LocalAiHealth;
+  localAiModel: string;
   t: Translations;
   onManage: () => void;
+  onOpenLocalAi: () => void;
   onReconnect: (account: Account) => void;
 }
 
@@ -15,8 +18,11 @@ export function ConnectionsCard({
   accounts,
   syncingAccountIds,
   syncErrors,
+  localAiHealth,
+  localAiModel,
   t,
   onManage,
+  onOpenLocalAi,
   onReconnect,
 }: ConnectionsCardProps) {
   return (
@@ -143,19 +149,51 @@ export function ConnectionsCard({
           })
         )}
 
-        <div
-          className="flex items-center justify-between rounded-xl border border-dashed px-3 py-2 text-[11px] opacity-70"
-          style={{ borderColor: 'var(--border-strong)', color: 'var(--muted)' }}
+        <button
+          type="button"
+          data-testid="connections-local-ai-row"
+          onClick={onOpenLocalAi}
+          className="cadence-surface flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition hover:opacity-95"
         >
-          <span className="inline-flex items-center gap-2">
+          <span className="flex min-w-0 items-center gap-2">
             <span
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: 'var(--slate)' }}
+              className="inline-flex h-2 w-2 shrink-0 rounded-full"
+              style={{
+                backgroundColor: localAiHealth.online ? 'var(--emerald)' : 'var(--slate)',
+              }}
               aria-hidden="true"
             />
-            {t.connections.roadmapLocalAi}
+            <span className="flex min-w-0 flex-col">
+              <span className="inline-flex items-center gap-1 truncate font-medium">
+                <Sparkles size={11} aria-hidden="true" style={{ color: 'var(--focus-text)' }} />
+                {t.connections.localAiLabel}
+              </span>
+              <span className="truncate text-[10px]" style={{ color: 'var(--muted)' }}>
+                {localAiModel}
+              </span>
+            </span>
           </span>
-        </div>
+          <span
+            className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+            style={
+              localAiHealth.online
+                ? {
+                    backgroundColor: 'var(--emerald-soft)',
+                    borderColor: 'var(--emerald-border)',
+                    color: 'var(--emerald-text)',
+                  }
+                : {
+                    backgroundColor: 'var(--surface-2)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--muted)',
+                  }
+            }
+          >
+            {localAiHealth.online
+              ? t.connections.localAiOnline
+              : t.connections.localAiDeterministic}
+          </span>
+        </button>
 
         <div
           className="flex items-center justify-between rounded-xl border border-dashed px-3 py-2 text-[11px] opacity-70"

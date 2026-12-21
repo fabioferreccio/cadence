@@ -1,10 +1,19 @@
-import type { BlockStatus, BlockType, Locale, WorkdayStatus } from '../api/cadenceClient';
+import type {
+  BlockStatus,
+  BlockType,
+  HolidayScope,
+  HolidaySource,
+  Locale,
+  LocalAiProviderKind,
+  WorkdayStatus,
+} from '../api/cadenceClient';
 
 export interface Translations {
   appName: string;
   alphaBadge: string;
   localeLabel: string;
   header: {
+    reports: string;
     settings: string;
     autoDndOn: string;
     autoDndOff: string;
@@ -63,7 +72,9 @@ export interface Translations {
     syncing: string;
     disabled: string;
     reconnect: string;
-    roadmapLocalAi: string;
+    localAiLabel: string;
+    localAiOnline: string;
+    localAiDeterministic: string;
     roadmapSlackDev: string;
     providers: {
       google_calendar: string;
@@ -96,6 +107,14 @@ export interface Translations {
     sync: string;
     syncing: string;
     newEvent: string;
+    aiRebalance: string;
+    aiRebalancing: string;
+    aiOnlineBadge: string;
+    deterministicModeBadge: string;
+    rebalanceSourceAi: string;
+    rebalanceSourceDeterministic: string;
+    holidayBannerTitle: string;
+    holidayBannerBody: string;
     filters: {
       all: string;
       focus: string;
@@ -136,7 +155,9 @@ export interface Translations {
     tabs: {
       workday: string;
       wellness: string;
+      holidays: string;
       desktop: string;
+      backup: string;
     };
     startTime: string;
     endTime: string;
@@ -173,6 +194,51 @@ export interface Translations {
     alertPreviewSection: string;
     save: string;
     cancel: string;
+    holidays: {
+      subtitle: string;
+      countryBadgeLabel: string;
+      independentNote: string;
+      syncBtn: string;
+      syncing: string;
+      empty: string;
+      addTitle: string;
+      dateLabel: string;
+      nameLabel: string;
+      namePlaceholder: string;
+      scopeLabel: string;
+      scopes: Record<HolidayScope, string>;
+      sources: Record<HolidaySource, string>;
+      addBtn: string;
+      deleteBtn: string;
+      syncedMsg: string;
+      addedMsg: string;
+      deletedMsg: string;
+      errorMsg: string;
+      nameRequired: string;
+    };
+    backup: {
+      securityBanner: string;
+      exportTitle: string;
+      exportHint: string;
+      exportFull: string;
+      exportSettings: string;
+      exportTimecard: string;
+      exportSuccess: string;
+      exportError: string;
+      importTitle: string;
+      importModeLabel: string;
+      importMerge: string;
+      importReplace: string;
+      chooseFile: string;
+      importSuccess: string;
+      importWarnings: string;
+      importError: string;
+      invalidJson: string;
+      forbiddenSecret: string;
+      incompatibleSchema: string;
+      noSections: string;
+      sectionsLabel: string;
+    };
   };
   newEvent: {
     title: string;
@@ -189,6 +255,10 @@ export interface Translations {
   integrations: {
     title: string;
     description: string;
+    tabs: {
+      calendars: string;
+      ai: string;
+    };
     securityNote: string;
     connectedTitle: string;
     connectIcsTitle: string;
@@ -205,6 +275,100 @@ export interface Translations {
     reconnect: string;
     close: string;
     invalidUrl: string;
+    localAi: {
+      sectionTitle: string;
+      enabledLabel: string;
+      providerLabel: string;
+      providers: Record<LocalAiProviderKind, string>;
+      endpointLabel: string;
+      endpointHint: string;
+      modelLabel: string;
+      saveBtn: string;
+      testBtn: string;
+      testing: string;
+      onlineStatus: string;
+      deterministicStatus: string;
+      savedMsg: string;
+      errorMsg: string;
+      skillsTitle: string;
+      searchPlaceholder: string;
+      newSkillBtn: string;
+      skillNameLabel: string;
+      fileNameLabel: string;
+      temperatureLabel: string;
+      systemPromptLabel: string;
+      saveSkillBtn: string;
+      deleteSkillBtn: string;
+      savedSkillMsg: string;
+      deletedSkillMsg: string;
+      emptySkills: string;
+      selectSkillHint: string;
+      builtInBadge: string;
+      customBadge: string;
+      nameRequired: string;
+    };
+  };
+  reports: {
+    title: string;
+    description: string;
+    badge: string;
+    tabs: {
+      daily: string;
+      monthly: string;
+    };
+    selectDate: string;
+    selectMonth: string;
+    emptyTitle: string;
+    emptyBody: string;
+    clockRange: string;
+    workedTarget: string;
+    balance: string;
+    onTarget: string;
+    overtime: string;
+    deficit: string;
+    lunchDuration: string;
+    lunchAllowance: string;
+    lunchOverrun: string;
+    wellnessAdherence: string;
+    pomodoros: string;
+    totalWorked: string;
+    hourBank: string;
+    avgWellness: string;
+    perDay: string;
+    trackedSummary: string;
+    holidaysLabel: string;
+    timeDistribution: string;
+    categories: {
+      focus: string;
+      meeting: string;
+      triage: string;
+      wellness: string;
+    };
+    activityCols: {
+      time: string;
+      activity: string;
+      category: string;
+      status: string;
+    };
+    timesheetCols: {
+      date: string;
+      clockRange: string;
+      lunch: string;
+      worked: string;
+      balance: string;
+      pomos: string;
+      wellness: string;
+    };
+    holidayRowPrefix: string;
+    holidayZeroTarget: string;
+    liveTag: string;
+    exportCsv: string;
+    copyMarkdown: string;
+    csvExported: string;
+    mdCopied: string;
+    mdFallback: string;
+    exportError: string;
+    close: string;
   };
   windDown: {
     title: string;
@@ -254,9 +418,10 @@ export interface Translations {
 export const TRANSLATIONS: Record<Locale, Translations> = {
   en: {
     appName: 'Cadence',
-    alphaBadge: 'ALPHA',
+    alphaBadge: 'BETA',
     localeLabel: 'Language',
     header: {
+      reports: 'Reports',
       settings: 'Settings',
       autoDndOn: 'DND: ON',
       autoDndOff: 'DND: OFF',
@@ -320,7 +485,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       syncing: 'Syncing…',
       disabled: 'Disabled',
       reconnect: 'Reconnect',
-      roadmapLocalAi: 'Local AI · v0.2.0',
+      localAiLabel: 'Local AI',
+      localAiOnline: 'Online',
+      localAiDeterministic: 'Deterministic Mode',
       roadmapSlackDev: 'Slack FIFO & Dev Tasks · v0.3.0',
       providers: {
         google_calendar: 'Google Calendar',
@@ -353,6 +520,15 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       sync: 'Sync',
       syncing: 'Syncing…',
       newEvent: '+ New Event',
+      aiRebalance: 'AI Rebalance',
+      aiRebalancing: 'Rebalancing…',
+      aiOnlineBadge: 'Local AI Online',
+      deterministicModeBadge: 'Deterministic Mode',
+      rebalanceSourceAi: 'Local AI',
+      rebalanceSourceDeterministic: 'Deterministic Fallback',
+      holidayBannerTitle: 'Public Holiday',
+      holidayBannerBody:
+        'Workday and break alerts are automatically suppressed today.',
       filters: {
         all: 'All',
         focus: 'Focus',
@@ -407,11 +583,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     },
     settings: {
       title: 'Preferences',
-      description: 'Tune your workday schedule, wellness targets, and desktop behavior.',
+      description: 'Tune your workday schedule, wellness targets, holidays, and local backups.',
       tabs: {
         workday: 'Workday & Pomodoro',
         wellness: 'Wellness & Breaks',
+        holidays: 'Holidays',
         desktop: 'Desktop & Shortcuts',
+        backup: 'Backup & Data',
       },
       startTime: 'Start time',
       endTime: 'End time',
@@ -435,7 +613,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       snackTime: 'Snack time',
       locale: 'Interface language (locale)',
       countryCode: 'Holiday country code',
-      countryHint: 'Independent from UI language. Used for holiday sync starting in v0.2.0.',
+      countryHint: 'Independent from UI language. Used for BrasilAPI / Nager.Date holiday sync.',
       theme: 'Theme',
       themeOptions: {
         system: 'System',
@@ -448,6 +626,61 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       alertPreviewSection: 'Alert Preview',
       save: 'Save Preferences',
       cancel: 'Cancel',
+      holidays: {
+        subtitle: 'Cached offline in SQLite. Workday and break alerts are suppressed on holidays.',
+        countryBadgeLabel: 'Country',
+        independentNote: 'Independent from UI language.',
+        syncBtn: 'Sync BrasilAPI / Nager.Date',
+        syncing: 'Syncing…',
+        empty: 'No holidays cached for this year yet.',
+        addTitle: 'Add Custom / Municipal Holiday',
+        dateLabel: 'Holiday Date',
+        nameLabel: 'Holiday Name',
+        namePlaceholder: 'e.g. City Anniversary',
+        scopeLabel: 'Scope',
+        scopes: {
+          national: 'National',
+          state: 'State',
+          municipal: 'Municipal',
+          custom: 'Custom',
+        },
+        sources: {
+          brasilapi: 'BrasilAPI',
+          nager_date: 'Nager.Date',
+          manual: 'Manual',
+        },
+        addBtn: 'Add Holiday',
+        deleteBtn: 'Delete',
+        syncedMsg: 'Holidays synced successfully.',
+        addedMsg: 'Custom holiday added.',
+        deletedMsg: 'Holiday removed.',
+        errorMsg: 'Unable to update holidays.',
+        nameRequired: 'Enter a holiday name.',
+      },
+      backup: {
+        securityBanner:
+          'Sanitized local backup: OAuth tokens and PATs live exclusively in your OS Keychain and are never exported.',
+        exportTitle: 'Export Versioned JSON Bundle (schema v1.0)',
+        exportHint: 'Covers workday settings, custom holidays, AI skills, and timecard logs.',
+        exportFull: 'Full Backup',
+        exportSettings: 'Settings & Skills',
+        exportTimecard: 'Timecard Only',
+        exportSuccess: 'Exported backup file:',
+        exportError: 'Unable to export backup.',
+        importTitle: 'Import Backup (.json)',
+        importModeLabel: 'Import Mode',
+        importMerge: 'Merge (safe)',
+        importReplace: 'Replace',
+        chooseFile: 'Import JSON file',
+        importSuccess: 'Backup imported successfully.',
+        importWarnings: 'Warnings:',
+        importError: 'Backup rejected:',
+        invalidJson: 'Invalid JSON backup file.',
+        forbiddenSecret: 'Backup rejected: contains forbidden secret or token field.',
+        incompatibleSchema: 'Incompatible backup schema version (expected "1.0").',
+        noSections: 'Backup contains no recognized Cadence sections.',
+        sectionsLabel: 'Restored sections:',
+      },
     },
     newEvent: {
       title: 'New Local Event',
@@ -465,7 +698,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     integrations: {
       title: 'Calendar Integrations',
       description:
-        'Connect read-only Google Calendar, Outlook, or ICS feeds. External writes arrive in v0.3.0.',
+        'Connect read-only calendars and configure optional Local AI & Skills. External writes arrive in v0.3.0.',
+      tabs: {
+        calendars: 'Calendars',
+        ai: 'Local AI & Skills',
+      },
       securityNote:
         'OAuth tokens are stored exclusively in your OS Keychain — never in SQLite, logs, or backups. PKCE flows embed zero client secrets.',
       connectedTitle: 'Connected Accounts',
@@ -483,6 +720,104 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       reconnect: 'Reconnect',
       close: 'Close',
       invalidUrl: 'Enter a valid http:// or https:// URL.',
+      localAi: {
+        sectionTitle: 'Local LLM Adapter (Loopback Only)',
+        enabledLabel: 'Enable Local AI assistance',
+        providerLabel: 'Provider',
+        providers: {
+          ollama: 'Ollama',
+          openai_compatible: 'OpenAI-compatible',
+        },
+        endpointLabel: 'Loopback Endpoint',
+        endpointHint: 'Must use localhost, 127.0.0.1, or ::1. Falls back deterministically after 3s.',
+        modelLabel: 'Model',
+        saveBtn: 'Save Config',
+        testBtn: 'Test Connection',
+        testing: 'Testing…',
+        onlineStatus: 'Online',
+        deterministicStatus: 'Deterministic Mode',
+        savedMsg: 'Local AI configuration saved.',
+        errorMsg: 'Local AI error:',
+        skillsTitle: 'Agent Skills (~/.cadence/skills/)',
+        searchPlaceholder: 'Search skills…',
+        newSkillBtn: '+ New Skill',
+        skillNameLabel: 'Skill Name',
+        fileNameLabel: 'File Name',
+        temperatureLabel: 'Temperature',
+        systemPromptLabel: 'System Prompt (Markdown)',
+        saveSkillBtn: 'Save Skill',
+        deleteSkillBtn: 'Delete Skill',
+        savedSkillMsg: 'Skill saved.',
+        deletedSkillMsg: 'Skill deleted.',
+        emptySkills: 'No skills match your search.',
+        selectSkillHint: 'Select a skill to edit or create a new one.',
+        builtInBadge: 'Built-in',
+        customBadge: 'Custom',
+        nameRequired: 'Skill name and file name are required.',
+      },
+    },
+    reports: {
+      title: 'Activity & Hours Reports',
+      description: 'Local SQLite analytics for daily and monthly focus, balance, and wellness.',
+      badge: 'Local SQLite Analytics',
+      tabs: {
+        daily: 'Daily Report',
+        monthly: 'Monthly Report',
+      },
+      selectDate: 'Select Day',
+      selectMonth: 'Select Month',
+      emptyTitle: 'No activity recorded yet',
+      emptyBody:
+        'Start your workday or complete a focus block on this date to populate daily KPIs and timelines.',
+      clockRange: 'Clock-In → Out',
+      workedTarget: 'Worked / Target',
+      balance: 'Balance',
+      onTarget: 'On Target',
+      overtime: 'Overtime',
+      deficit: 'Deficit',
+      lunchDuration: 'Lunch Duration',
+      lunchAllowance: 'Allowance',
+      lunchOverrun: 'over',
+      wellnessAdherence: 'Wellness Adherence',
+      pomodoros: 'Pomodoros',
+      totalWorked: 'Total Worked',
+      hourBank: 'Hour Bank',
+      avgWellness: 'Avg Wellness',
+      perDay: '/ day',
+      trackedSummary: 'tracked',
+      holidaysLabel: 'holidays',
+      timeDistribution: 'Time Distribution',
+      categories: {
+        focus: 'Focus',
+        meeting: 'Meetings',
+        triage: 'Triage',
+        wellness: 'Wellness',
+      },
+      activityCols: {
+        time: 'Time',
+        activity: 'Activity',
+        category: 'Category',
+        status: 'Status',
+      },
+      timesheetCols: {
+        date: 'Date',
+        clockRange: 'Clock Range',
+        lunch: 'Lunch',
+        worked: 'Worked',
+        balance: 'Balance',
+        pomos: 'Pomos',
+        wellness: 'Wellness',
+      },
+      holidayRowPrefix: 'Holiday',
+      holidayZeroTarget: '0m target',
+      liveTag: 'LIVE',
+      exportCsv: 'Export CSV',
+      copyMarkdown: 'Copy Markdown',
+      csvExported: 'CSV exported:',
+      mdCopied: 'Markdown report copied to clipboard.',
+      mdFallback: 'Clipboard unavailable in this context. Use Export CSV instead.',
+      exportError: 'Unable to export report.',
+      close: 'Close',
     },
     windDown: {
       title: 'End-of-Day Wind-Down',
@@ -532,9 +867,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   },
   'pt-BR': {
     appName: 'Cadence',
-    alphaBadge: 'ALPHA',
+    alphaBadge: 'BETA',
     localeLabel: 'Idioma',
     header: {
+      reports: 'Relatórios',
       settings: 'Configurações',
       autoDndOn: 'DND: ON',
       autoDndOff: 'DND: OFF',
@@ -598,7 +934,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       syncing: 'Sincronizando…',
       disabled: 'Desativado',
       reconnect: 'Reconectar',
-      roadmapLocalAi: 'IA Local · v0.2.0',
+      localAiLabel: 'IA Local',
+      localAiOnline: 'Online',
+      localAiDeterministic: 'Modo Determinístico',
       roadmapSlackDev: 'Slack FIFO e Tarefas Dev · v0.3.0',
       providers: {
         google_calendar: 'Google Calendar',
@@ -631,6 +969,15 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       sync: 'Sincronizar',
       syncing: 'Sincronizando…',
       newEvent: '+ Novo Evento',
+      aiRebalance: 'Rebalancear IA',
+      aiRebalancing: 'Rebalanceando…',
+      aiOnlineBadge: 'IA Local Online',
+      deterministicModeBadge: 'Modo Determinístico',
+      rebalanceSourceAi: 'IA Local',
+      rebalanceSourceDeterministic: 'Fallback Determinístico',
+      holidayBannerTitle: 'Feriado',
+      holidayBannerBody:
+        'Alertas de jornada e pausas são suprimidos automaticamente hoje.',
       filters: {
         all: 'Todos',
         focus: 'Foco',
@@ -685,11 +1032,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     },
     settings: {
       title: 'Preferências',
-      description: 'Ajuste sua jornada, metas de bem-estar e comportamento no desktop.',
+      description: 'Ajuste sua jornada, metas de bem-estar, feriados e backups locais.',
       tabs: {
         workday: 'Jornada e Pomodoro',
         wellness: 'Bem-estar e Pausas',
+        holidays: 'Feriados',
         desktop: 'Desktop e Atalhos',
+        backup: 'Backup e Dados',
       },
       startTime: 'Horário de início',
       endTime: 'Horário de término',
@@ -713,7 +1062,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       snackTime: 'Horário do lanche',
       locale: 'Idioma da interface (locale)',
       countryCode: 'País dos feriados',
-      countryHint: 'Independente do idioma da UI. Usado para feriados a partir da v0.2.0.',
+      countryHint: 'Independente do idioma da UI. Usado na sincronização BrasilAPI / Nager.Date.',
       theme: 'Tema',
       themeOptions: {
         system: 'Sistema',
@@ -726,6 +1075,61 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       alertPreviewSection: 'Prévia de Alertas',
       save: 'Salvar Preferências',
       cancel: 'Cancelar',
+      holidays: {
+        subtitle: 'Em cache offline no SQLite. Alertas de jornada e pausas ficam suprimidos em feriados.',
+        countryBadgeLabel: 'País',
+        independentNote: 'Independente do idioma da UI.',
+        syncBtn: 'Sincronizar BrasilAPI / Nager.Date',
+        syncing: 'Sincronizando…',
+        empty: 'Nenhum feriado em cache para este ano ainda.',
+        addTitle: 'Adicionar Feriado Municipal / Personalizado',
+        dateLabel: 'Data do Feriado',
+        nameLabel: 'Nome do Feriado',
+        namePlaceholder: 'ex.: Aniversário da Cidade',
+        scopeLabel: 'Escopo',
+        scopes: {
+          national: 'Nacional',
+          state: 'Estadual',
+          municipal: 'Municipal',
+          custom: 'Personalizado',
+        },
+        sources: {
+          brasilapi: 'BrasilAPI',
+          nager_date: 'Nager.Date',
+          manual: 'Manual',
+        },
+        addBtn: 'Adicionar Feriado',
+        deleteBtn: 'Excluir',
+        syncedMsg: 'Feriados sincronizados com sucesso.',
+        addedMsg: 'Feriado personalizado adicionado.',
+        deletedMsg: 'Feriado removido.',
+        errorMsg: 'Não foi possível atualizar os feriados.',
+        nameRequired: 'Informe o nome do feriado.',
+      },
+      backup: {
+        securityBanner:
+          'Backup local sanitizado: tokens OAuth e PATs ficam somente no Keychain do sistema e nunca são exportados.',
+        exportTitle: 'Exportar Pacote JSON Versionado (schema v1.0)',
+        exportHint: 'Inclui configurações da jornada, feriados personalizados, skills de IA e ponto.',
+        exportFull: 'Backup Completo',
+        exportSettings: 'Configurações e Skills',
+        exportTimecard: 'Somente Ponto',
+        exportSuccess: 'Arquivo de backup exportado:',
+        exportError: 'Não foi possível exportar o backup.',
+        importTitle: 'Importar Backup (.json)',
+        importModeLabel: 'Modo de Importação',
+        importMerge: 'Mesclar (seguro)',
+        importReplace: 'Substituir',
+        chooseFile: 'Importar arquivo JSON',
+        importSuccess: 'Backup importado com sucesso.',
+        importWarnings: 'Avisos:',
+        importError: 'Backup rejeitado:',
+        invalidJson: 'Arquivo JSON de backup inválido.',
+        forbiddenSecret: 'Backup rejeitado: contém campo proibido de token ou segredo.',
+        incompatibleSchema: 'Versão de schema incompatível (esperado "1.0").',
+        noSections: 'O backup não contém seções reconhecidas do Cadence.',
+        sectionsLabel: 'Seções restauradas:',
+      },
     },
     newEvent: {
       title: 'Novo Evento Local',
@@ -743,7 +1147,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     integrations: {
       title: 'Integrações de Calendário',
       description:
-        'Conecte Google Calendar, Outlook ou feeds ICS em modo somente leitura. Escritas externas chegam na v0.3.0.',
+        'Conecte calendários somente leitura e configure IA Local e Skills. Escritas externas chegam na v0.3.0.',
+      tabs: {
+        calendars: 'Calendários',
+        ai: 'IA Local e Skills',
+      },
       securityNote:
         'Tokens OAuth ficam exclusivamente no Keychain do sistema — nunca em SQLite, logs ou backups. Fluxos PKCE não usam client_secret.',
       connectedTitle: 'Contas Conectadas',
@@ -761,6 +1169,104 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       reconnect: 'Reconectar',
       close: 'Fechar',
       invalidUrl: 'Informe uma URL http:// ou https:// válida.',
+      localAi: {
+        sectionTitle: 'Adaptador LLM Local (Somente Loopback)',
+        enabledLabel: 'Ativar assistência de IA Local',
+        providerLabel: 'Provedor',
+        providers: {
+          ollama: 'Ollama',
+          openai_compatible: 'Compatível com OpenAI',
+        },
+        endpointLabel: 'Endpoint Loopback',
+        endpointHint: 'Deve usar localhost, 127.0.0.1 ou ::1. Fallback determinístico após 3s.',
+        modelLabel: 'Modelo',
+        saveBtn: 'Salvar Configuração',
+        testBtn: 'Testar Conexão',
+        testing: 'Testando…',
+        onlineStatus: 'Online',
+        deterministicStatus: 'Modo Determinístico',
+        savedMsg: 'Configuração de IA Local salva.',
+        errorMsg: 'Erro de IA Local:',
+        skillsTitle: 'Skills de Agente (~/.cadence/skills/)',
+        searchPlaceholder: 'Buscar skills…',
+        newSkillBtn: '+ Nova Skill',
+        skillNameLabel: 'Nome da Skill',
+        fileNameLabel: 'Nome do Arquivo',
+        temperatureLabel: 'Temperatura',
+        systemPromptLabel: 'Prompt de Sistema (Markdown)',
+        saveSkillBtn: 'Salvar Skill',
+        deleteSkillBtn: 'Excluir Skill',
+        savedSkillMsg: 'Skill salva.',
+        deletedSkillMsg: 'Skill excluída.',
+        emptySkills: 'Nenhuma skill corresponde à busca.',
+        selectSkillHint: 'Selecione uma skill para editar ou crie uma nova.',
+        builtInBadge: 'Nativa',
+        customBadge: 'Personalizada',
+        nameRequired: 'Nome e arquivo da skill são obrigatórios.',
+      },
+    },
+    reports: {
+      title: 'Relatórios de Atividades e Horas',
+      description: 'Análise local em SQLite para foco, saldo de horas e bem-estar.',
+      badge: 'Análise SQLite Local',
+      tabs: {
+        daily: 'Relatório Diário',
+        monthly: 'Relatório Mensal',
+      },
+      selectDate: 'Selecionar Dia',
+      selectMonth: 'Selecionar Mês',
+      emptyTitle: 'Nenhuma atividade registrada ainda',
+      emptyBody:
+        'Inicie sua jornada ou conclua um bloco de foco nesta data para ver os indicadores diários.',
+      clockRange: 'Entrada → Saída',
+      workedTarget: 'Trabalhado / Meta',
+      balance: 'Saldo',
+      onTarget: 'Na Meta',
+      overtime: 'Hora Extra',
+      deficit: 'Déficit',
+      lunchDuration: 'Duração do Almoço',
+      lunchAllowance: 'Tolerância',
+      lunchOverrun: 'excedente',
+      wellnessAdherence: 'Adesão de Bem-estar',
+      pomodoros: 'Pomodoros',
+      totalWorked: 'Total Trabalhado',
+      hourBank: 'Banco de Horas',
+      avgWellness: 'Bem-estar Médio',
+      perDay: '/ dia',
+      trackedSummary: 'registrados',
+      holidaysLabel: 'feriados',
+      timeDistribution: 'Distribuição de Tempo',
+      categories: {
+        focus: 'Foco',
+        meeting: 'Reuniões',
+        triage: 'Triagem',
+        wellness: 'Bem-estar',
+      },
+      activityCols: {
+        time: 'Hora',
+        activity: 'Atividade',
+        category: 'Categoria',
+        status: 'Status',
+      },
+      timesheetCols: {
+        date: 'Data',
+        clockRange: 'Período',
+        lunch: 'Almoço',
+        worked: 'Trabalhado',
+        balance: 'Saldo',
+        pomos: 'Pomos',
+        wellness: 'Saúde',
+      },
+      holidayRowPrefix: 'Feriado',
+      holidayZeroTarget: '0m meta',
+      liveTag: 'AO VIVO',
+      exportCsv: 'Exportar CSV',
+      copyMarkdown: 'Copiar Markdown',
+      csvExported: 'CSV exportado:',
+      mdCopied: 'Relatório Markdown copiado para a área de transferência.',
+      mdFallback: 'Área de transferência indisponível. Use Exportar CSV.',
+      exportError: 'Não foi possível exportar o relatório.',
+      close: 'Fechar',
     },
     windDown: {
       title: 'Resumo de Fim de Dia',
@@ -810,9 +1316,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   },
   es: {
     appName: 'Cadence',
-    alphaBadge: 'ALPHA',
+    alphaBadge: 'BETA',
     localeLabel: 'Idioma',
     header: {
+      reports: 'Informes',
       settings: 'Ajustes',
       autoDndOn: 'DND: ON',
       autoDndOff: 'DND: OFF',
@@ -876,7 +1383,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       syncing: 'Sincronizando…',
       disabled: 'Desactivado',
       reconnect: 'Reconectar',
-      roadmapLocalAi: 'IA Local · v0.2.0',
+      localAiLabel: 'IA Local',
+      localAiOnline: 'Online',
+      localAiDeterministic: 'Modo Determinista',
       roadmapSlackDev: 'Slack FIFO y Tareas Dev · v0.3.0',
       providers: {
         google_calendar: 'Google Calendar',
@@ -909,6 +1418,15 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       sync: 'Sincronizar',
       syncing: 'Sincronizando…',
       newEvent: '+ Nuevo Evento',
+      aiRebalance: 'Rebalancear IA',
+      aiRebalancing: 'Rebalanceando…',
+      aiOnlineBadge: 'IA Local Online',
+      deterministicModeBadge: 'Modo Determinista',
+      rebalanceSourceAi: 'IA Local',
+      rebalanceSourceDeterministic: 'Respaldo Determinista',
+      holidayBannerTitle: 'Festivo',
+      holidayBannerBody:
+        'Las alertas de jornada y pausas se suprimen automáticamente hoy.',
       filters: {
         all: 'Todos',
         focus: 'Enfoque',
@@ -963,11 +1481,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     },
     settings: {
       title: 'Preferencias',
-      description: 'Ajusta tu horario, metas de bienestar y opciones de escritorio.',
+      description: 'Ajusta tu horario, metas de bienestar, festivos y copias locales.',
       tabs: {
         workday: 'Jornada y Pomodoro',
         wellness: 'Bienestar y Pausas',
+        holidays: 'Festivos',
         desktop: 'Escritorio y Atajos',
+        backup: 'Backup y Datos',
       },
       startTime: 'Hora de inicio',
       endTime: 'Hora de fin',
@@ -991,7 +1511,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       snackTime: 'Hora de la merienda',
       locale: 'Idioma de la interfaz (locale)',
       countryCode: 'País de festivos',
-      countryHint: 'Independiente del idioma de la UI. Para festivos desde v0.2.0.',
+      countryHint: 'Independiente del idioma de la UI. Usado por BrasilAPI / Nager.Date.',
       theme: 'Tema',
       themeOptions: {
         system: 'Sistema',
@@ -1004,6 +1524,61 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       alertPreviewSection: 'Vista previa de alertas',
       save: 'Guardar Preferencias',
       cancel: 'Cancelar',
+      holidays: {
+        subtitle: 'En caché offline en SQLite. Las alertas se suprimen en días festivos.',
+        countryBadgeLabel: 'País',
+        independentNote: 'Independiente del idioma de la UI.',
+        syncBtn: 'Sincronizar BrasilAPI / Nager.Date',
+        syncing: 'Sincronizando…',
+        empty: 'Aún no hay festivos en caché para este año.',
+        addTitle: 'Añadir Festivo Municipal / Personalizado',
+        dateLabel: 'Fecha del Festivo',
+        nameLabel: 'Nombre del Festivo',
+        namePlaceholder: 'ej. Aniversario de la Ciudad',
+        scopeLabel: 'Ámbito',
+        scopes: {
+          national: 'Nacional',
+          state: 'Estatal',
+          municipal: 'Municipal',
+          custom: 'Personalizado',
+        },
+        sources: {
+          brasilapi: 'BrasilAPI',
+          nager_date: 'Nager.Date',
+          manual: 'Manual',
+        },
+        addBtn: 'Añadir Festivo',
+        deleteBtn: 'Eliminar',
+        syncedMsg: 'Festivos sincronizados correctamente.',
+        addedMsg: 'Festivo personalizado añadido.',
+        deletedMsg: 'Festivo eliminado.',
+        errorMsg: 'No se pudieron actualizar los festivos.',
+        nameRequired: 'Introduce un nombre para el festivo.',
+      },
+      backup: {
+        securityBanner:
+          'Copia local sanitizada: los tokens OAuth y PAT viven solo en el llavero del sistema y nunca se exportan.',
+        exportTitle: 'Exportar Paquete JSON Versionado (schema v1.0)',
+        exportHint: 'Incluye ajustes, festivos, skills de IA y registros de jornada.',
+        exportFull: 'Backup Completo',
+        exportSettings: 'Ajustes y Skills',
+        exportTimecard: 'Solo Registro',
+        exportSuccess: 'Backup exportado:',
+        exportError: 'No se pudo exportar el backup.',
+        importTitle: 'Importar Backup (.json)',
+        importModeLabel: 'Modo de Importación',
+        importMerge: 'Combinar (seguro)',
+        importReplace: 'Reemplazar',
+        chooseFile: 'Importar archivo JSON',
+        importSuccess: 'Backup importado correctamente.',
+        importWarnings: 'Advertencias:',
+        importError: 'Backup rechazado:',
+        invalidJson: 'Archivo JSON de backup inválido.',
+        forbiddenSecret: 'Backup rechazado: contiene campo prohibido de token o secreto.',
+        incompatibleSchema: 'Versión de schema incompatible (se esperaba "1.0").',
+        noSections: 'El backup no contiene secciones reconocidas.',
+        sectionsLabel: 'Secciones restauradas:',
+      },
     },
     newEvent: {
       title: 'Nuevo Evento Local',
@@ -1021,7 +1596,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     integrations: {
       title: 'Integraciones de Calendario',
       description:
-        'Conecta Google Calendar, Outlook o feeds ICS de solo lectura. Escrituras externas en v0.3.0.',
+        'Conecta calendarios de solo lectura y configura IA Local y Skills. Escrituras externas en v0.3.0.',
+      tabs: {
+        calendars: 'Calendarios',
+        ai: 'IA Local y Skills',
+      },
       securityNote:
         'Los tokens OAuth viven solo en el llavero del sistema — nunca en SQLite, logs ni backups. PKCE no usa client_secret.',
       connectedTitle: 'Cuentas Conectadas',
@@ -1039,6 +1618,104 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       reconnect: 'Reconectar',
       close: 'Cerrar',
       invalidUrl: 'Introduce una URL http:// o https:// válida.',
+      localAi: {
+        sectionTitle: 'Adaptador LLM Local (Solo Loopback)',
+        enabledLabel: 'Activar asistencia de IA Local',
+        providerLabel: 'Proveedor',
+        providers: {
+          ollama: 'Ollama',
+          openai_compatible: 'Compatible con OpenAI',
+        },
+        endpointLabel: 'Endpoint Loopback',
+        endpointHint: 'Debe usar localhost, 127.0.0.1 o ::1. Respaldo determinista tras 3s.',
+        modelLabel: 'Modelo',
+        saveBtn: 'Guardar Config',
+        testBtn: 'Probar Conexión',
+        testing: 'Probando…',
+        onlineStatus: 'Online',
+        deterministicStatus: 'Modo Determinista',
+        savedMsg: 'Configuración de IA Local guardada.',
+        errorMsg: 'Error de IA Local:',
+        skillsTitle: 'Skills de Agente (~/.cadence/skills/)',
+        searchPlaceholder: 'Buscar skills…',
+        newSkillBtn: '+ Nueva Skill',
+        skillNameLabel: 'Nombre de la Skill',
+        fileNameLabel: 'Nombre del Archivo',
+        temperatureLabel: 'Temperatura',
+        systemPromptLabel: 'Prompt de Sistema (Markdown)',
+        saveSkillBtn: 'Guardar Skill',
+        deleteSkillBtn: 'Eliminar Skill',
+        savedSkillMsg: 'Skill guardada.',
+        deletedSkillMsg: 'Skill eliminada.',
+        emptySkills: 'Ninguna skill coincide con la búsqueda.',
+        selectSkillHint: 'Selecciona una skill para editar o crea una nueva.',
+        builtInBadge: 'Integrada',
+        customBadge: 'Personalizada',
+        nameRequired: 'El nombre y el archivo son obligatorios.',
+      },
+    },
+    reports: {
+      title: 'Informes de Actividad y Horas',
+      description: 'Análisis local en SQLite de enfoque, balance y bienestar.',
+      badge: 'Análisis SQLite Local',
+      tabs: {
+        daily: 'Informe Diario',
+        monthly: 'Informe Mensual',
+      },
+      selectDate: 'Seleccionar Día',
+      selectMonth: 'Seleccionar Mes',
+      emptyTitle: 'Sin actividad registrada aún',
+      emptyBody:
+        'Inicia tu jornada o completa un bloque de enfoque en esta fecha para ver las métricas.',
+      clockRange: 'Entrada → Salida',
+      workedTarget: 'Trabajado / Meta',
+      balance: 'Balance',
+      onTarget: 'En Meta',
+      overtime: 'Tiempo Extra',
+      deficit: 'Déficit',
+      lunchDuration: 'Duración Almuerzo',
+      lunchAllowance: 'Permitido',
+      lunchOverrun: 'extra',
+      wellnessAdherence: 'Adherencia Bienestar',
+      pomodoros: 'Pomodoros',
+      totalWorked: 'Total Trabajado',
+      hourBank: 'Banco de Horas',
+      avgWellness: 'Bienestar Prom.',
+      perDay: '/ día',
+      trackedSummary: 'registrados',
+      holidaysLabel: 'festivos',
+      timeDistribution: 'Distribución del Tiempo',
+      categories: {
+        focus: 'Enfoque',
+        meeting: 'Reuniones',
+        triage: 'Triaje',
+        wellness: 'Bienestar',
+      },
+      activityCols: {
+        time: 'Hora',
+        activity: 'Actividad',
+        category: 'Categoría',
+        status: 'Estado',
+      },
+      timesheetCols: {
+        date: 'Fecha',
+        clockRange: 'Horario',
+        lunch: 'Almuerzo',
+        worked: 'Trabajado',
+        balance: 'Balance',
+        pomos: 'Pomos',
+        wellness: 'Salud',
+      },
+      holidayRowPrefix: 'Festivo',
+      holidayZeroTarget: '0m meta',
+      liveTag: 'VIVO',
+      exportCsv: 'Exportar CSV',
+      copyMarkdown: 'Copiar Markdown',
+      csvExported: 'CSV exportado:',
+      mdCopied: 'Informe Markdown copiado al portapapeles.',
+      mdFallback: 'Portapapeles no disponible. Usa Exportar CSV.',
+      exportError: 'No se pudo exportar el informe.',
+      close: 'Cerrar',
     },
     windDown: {
       title: 'Resumen de Fin de Día',
@@ -1087,9 +1764,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
   },
   it: {
     appName: 'Cadence',
-    alphaBadge: 'ALPHA',
+    alphaBadge: 'BETA',
     localeLabel: 'Lingua',
     header: {
+      reports: 'Report',
       settings: 'Impostazioni',
       autoDndOn: 'DND: ON',
       autoDndOff: 'DND: OFF',
@@ -1153,7 +1831,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       syncing: 'Sincronizzazione…',
       disabled: 'Disattivato',
       reconnect: 'Riconnetti',
-      roadmapLocalAi: 'IA Locale · v0.2.0',
+      localAiLabel: 'IA Locale',
+      localAiOnline: 'Online',
+      localAiDeterministic: 'Modalità Deterministica',
       roadmapSlackDev: 'Slack FIFO e Task Dev · v0.3.0',
       providers: {
         google_calendar: 'Google Calendar',
@@ -1186,6 +1866,15 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       sync: 'Sincronizza',
       syncing: 'Sincronizzazione…',
       newEvent: '+ Nuovo Evento',
+      aiRebalance: 'Ribilancia IA',
+      aiRebalancing: 'Ribilanciamento…',
+      aiOnlineBadge: 'IA Locale Online',
+      deterministicModeBadge: 'Modalità Deterministica',
+      rebalanceSourceAi: 'IA Locale',
+      rebalanceSourceDeterministic: 'Fallback Deterministico',
+      holidayBannerTitle: 'Festività',
+      holidayBannerBody:
+        'Gli avvisi di giornata e pause vengono soppressi automaticamente oggi.',
       filters: {
         all: 'Tutti',
         focus: 'Focus',
@@ -1240,11 +1929,13 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     },
     settings: {
       title: 'Preferenze',
-      description: 'Personalizza orari, benessere e comportamento desktop.',
+      description: 'Personalizza orari, benessere, festività e backup locali.',
       tabs: {
         workday: 'Giornata e Pomodoro',
         wellness: 'Benessere e Pause',
+        holidays: 'Festività',
         desktop: 'Desktop e Scorciatoie',
+        backup: 'Backup e Dati',
       },
       startTime: 'Orario di inizio',
       endTime: 'Orario di fine',
@@ -1268,7 +1959,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       snackTime: 'Orario spuntino',
       locale: 'Lingua interfaccia (locale)',
       countryCode: 'Paese festività',
-      countryHint: 'Indipendente dalla lingua UI. Usato per le festività da v0.2.0.',
+      countryHint: 'Indipendente dalla lingua UI. Usato da BrasilAPI / Nager.Date.',
       theme: 'Tema',
       themeOptions: {
         system: 'Sistema',
@@ -1281,6 +1972,61 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       alertPreviewSection: 'Anteprima Avvisi',
       save: 'Salva Preferenze',
       cancel: 'Annulla',
+      holidays: {
+        subtitle: 'In cache offline in SQLite. Gli avvisi sono soppressi nei giorni festivi.',
+        countryBadgeLabel: 'Paese',
+        independentNote: 'Indipendente dalla lingua UI.',
+        syncBtn: 'Sincronizza BrasilAPI / Nager.Date',
+        syncing: 'Sincronizzazione…',
+        empty: 'Nessuna festività in cache per quest’anno.',
+        addTitle: 'Aggiungi Festività Locale / Personalizzata',
+        dateLabel: 'Data Festività',
+        nameLabel: 'Nome Festività',
+        namePlaceholder: 'es. Patrono della Città',
+        scopeLabel: 'Ambito',
+        scopes: {
+          national: 'Nazionale',
+          state: 'Regionale',
+          municipal: 'Comunale',
+          custom: 'Personalizzata',
+        },
+        sources: {
+          brasilapi: 'BrasilAPI',
+          nager_date: 'Nager.Date',
+          manual: 'Manuale',
+        },
+        addBtn: 'Aggiungi Festività',
+        deleteBtn: 'Elimina',
+        syncedMsg: 'Festività sincronizzate con successo.',
+        addedMsg: 'Festività personalizzata aggiunta.',
+        deletedMsg: 'Festività rimossa.',
+        errorMsg: 'Impossibile aggiornare le festività.',
+        nameRequired: 'Inserisci il nome della festività.',
+      },
+      backup: {
+        securityBanner:
+          'Backup locale sanitizzato: token OAuth e PAT restano solo nel Portachiavi di sistema e non vengono mai esportati.',
+        exportTitle: 'Esporta Pacchetto JSON Versionato (schema v1.0)',
+        exportHint: 'Include impostazioni, festività, skill IA e cronologia cartellino.',
+        exportFull: 'Backup Completo',
+        exportSettings: 'Impostazioni e Skill',
+        exportTimecard: 'Solo Cartellino',
+        exportSuccess: 'Backup esportato:',
+        exportError: 'Impossibile esportare il backup.',
+        importTitle: 'Importa Backup (.json)',
+        importModeLabel: 'Modalità Importazione',
+        importMerge: 'Unisci (sicuro)',
+        importReplace: 'Sostituisci',
+        chooseFile: 'Importa file JSON',
+        importSuccess: 'Backup importato con successo.',
+        importWarnings: 'Avvisi:',
+        importError: 'Backup rifiutato:',
+        invalidJson: 'File JSON di backup non valido.',
+        forbiddenSecret: 'Backup rifiutato: contiene campi proibiti di token o segreti.',
+        incompatibleSchema: 'Versione schema incompatibile (attesa "1.0").',
+        noSections: 'Il backup non contiene sezioni riconosciute.',
+        sectionsLabel: 'Sezioni ripristinate:',
+      },
     },
     newEvent: {
       title: 'Nuovo Evento Locale',
@@ -1298,7 +2044,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     integrations: {
       title: 'Integrazioni Calendario',
       description:
-        'Collega Google Calendar, Outlook o feed ICS in sola lettura. Scritture esterne nella v0.3.0.',
+        'Collega calendari in sola lettura e configura IA Locale e Skill. Scritture esterne nella v0.3.0.',
+      tabs: {
+        calendars: 'Calendari',
+        ai: 'IA Locale e Skill',
+      },
       securityNote:
         'I token OAuth sono salvati solo nel Portachiavi di sistema — mai in SQLite, log o backup. PKCE non usa client_secret.',
       connectedTitle: 'Account Connessi',
@@ -1316,6 +2066,104 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       reconnect: 'Riconnetti',
       close: 'Chiudi',
       invalidUrl: 'Inserisci un URL http:// o https:// valido.',
+      localAi: {
+        sectionTitle: 'Adattatore LLM Locale (Solo Loopback)',
+        enabledLabel: 'Attiva assistenza IA Locale',
+        providerLabel: 'Provider',
+        providers: {
+          ollama: 'Ollama',
+          openai_compatible: 'Compatibile con OpenAI',
+        },
+        endpointLabel: 'Endpoint Loopback',
+        endpointHint: 'Deve usare localhost, 127.0.0.1 o ::1. Fallback deterministico dopo 3s.',
+        modelLabel: 'Modello',
+        saveBtn: 'Salva Configurazione',
+        testBtn: 'Test Connessione',
+        testing: 'Test in corso…',
+        onlineStatus: 'Online',
+        deterministicStatus: 'Modalità Deterministica',
+        savedMsg: 'Configurazione IA Locale salvata.',
+        errorMsg: 'Errore IA Locale:',
+        skillsTitle: 'Skill Agente (~/.cadence/skills/)',
+        searchPlaceholder: 'Cerca skill…',
+        newSkillBtn: '+ Nuova Skill',
+        skillNameLabel: 'Nome Skill',
+        fileNameLabel: 'Nome File',
+        temperatureLabel: 'Temperatura',
+        systemPromptLabel: 'Prompt di Sistema (Markdown)',
+        saveSkillBtn: 'Salva Skill',
+        deleteSkillBtn: 'Elimina Skill',
+        savedSkillMsg: 'Skill salvata.',
+        deletedSkillMsg: 'Skill eliminata.',
+        emptySkills: 'Nessuna skill trovata.',
+        selectSkillHint: 'Seleziona una skill da modificare o creane una nuova.',
+        builtInBadge: 'Integrata',
+        customBadge: 'Personalizzata',
+        nameRequired: 'Nome e file della skill sono obbligatori.',
+      },
+    },
+    reports: {
+      title: 'Report Attività e Ore',
+      description: 'Analisi locale in SQLite di focus, saldo ore e benessere.',
+      badge: 'Analisi SQLite Locale',
+      tabs: {
+        daily: 'Report Giornaliero',
+        monthly: 'Report Mensile',
+      },
+      selectDate: 'Seleziona Giorno',
+      selectMonth: 'Seleziona Mese',
+      emptyTitle: 'Nessuna attività registrata',
+      emptyBody:
+        'Avvia la giornata o completa un blocco di focus in questa data per vedere i KPI.',
+      clockRange: 'Entrata → Uscita',
+      workedTarget: 'Lavorato / Obiettivo',
+      balance: 'Saldo',
+      onTarget: 'In Obiettivo',
+      overtime: 'Straordinario',
+      deficit: 'Deficit',
+      lunchDuration: 'Durata Pranzo',
+      lunchAllowance: 'Consentito',
+      lunchOverrun: 'extra',
+      wellnessAdherence: 'Aderenza Benessere',
+      pomodoros: 'Pomodori',
+      totalWorked: 'Totale Lavorato',
+      hourBank: 'Banca Ore',
+      avgWellness: 'Benessere Medio',
+      perDay: '/ giorno',
+      trackedSummary: 'registrati',
+      holidaysLabel: 'festività',
+      timeDistribution: 'Distribuzione del Tempo',
+      categories: {
+        focus: 'Focus',
+        meeting: 'Riunioni',
+        triage: 'Triage',
+        wellness: 'Benessere',
+      },
+      activityCols: {
+        time: 'Ora',
+        activity: 'Attività',
+        category: 'Categoria',
+        status: 'Stato',
+      },
+      timesheetCols: {
+        date: 'Data',
+        clockRange: 'Orario',
+        lunch: 'Pranzo',
+        worked: 'Lavorato',
+        balance: 'Saldo',
+        pomos: 'Pomodori',
+        wellness: 'Salute',
+      },
+      holidayRowPrefix: 'Festività',
+      holidayZeroTarget: '0m obiettivo',
+      liveTag: 'LIVE',
+      exportCsv: 'Esporta CSV',
+      copyMarkdown: 'Copia Markdown',
+      csvExported: 'CSV esportato:',
+      mdCopied: 'Report Markdown copiato negli appunti.',
+      mdFallback: 'Appunti non disponibili. Usa Esporta CSV.',
+      exportError: 'Impossibile esportare il report.',
+      close: 'Chiudi',
     },
     windDown: {
       title: 'Riepilogo di Fine Giornata',
@@ -1363,6 +2211,33 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     },
   },
 };
+
+export function detectOsLocale(rawOverride?: string): Locale {
+  const raw =
+    rawOverride ??
+    (typeof navigator !== 'undefined'
+      ? navigator.languages?.[0] ?? navigator.language ?? 'en'
+      : 'en');
+  const normalized = raw.trim().toLowerCase();
+  if (normalized.startsWith('pt')) return 'pt-BR';
+  if (normalized.startsWith('es')) return 'es';
+  if (normalized.startsWith('it')) return 'it';
+  return 'en';
+}
+
+export function suggestedCountryForLocale(locale: Locale): string {
+  switch (locale) {
+    case 'pt-BR':
+      return 'BR';
+    case 'es':
+      return 'ES';
+    case 'it':
+      return 'IT';
+    case 'en':
+    default:
+      return 'US';
+  }
+}
 
 export function useI18n(locale: Locale): Translations {
   return TRANSLATIONS[locale] ?? TRANSLATIONS.en;

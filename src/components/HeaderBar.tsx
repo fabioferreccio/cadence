@@ -1,5 +1,6 @@
 import * as Popover from '@radix-ui/react-popover';
 import {
+  BarChart3,
   Bell,
   BellOff,
   Calendar,
@@ -23,6 +24,7 @@ export interface HeaderBarProps {
   onLocaleChange: (locale: Locale) => void;
   onToggleDnd: () => void;
   onToggleTheme: () => void;
+  onOpenReports: () => void;
   onOpenSettings: () => void;
   onOpenIntegrations: () => void;
   onOpenWindDown: () => void;
@@ -48,6 +50,7 @@ export function HeaderBar({
   onLocaleChange,
   onToggleDnd,
   onToggleTheme,
+  onOpenReports,
   onOpenSettings,
   onOpenIntegrations,
   onOpenWindDown,
@@ -148,6 +151,22 @@ export function HeaderBar({
           <span className="hidden sm:inline">
             {showMiniWidgetPreview ? t.header.miniWidgetHide : t.header.miniWidgetShow}
           </span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="open-reports-btn"
+          onClick={onOpenReports}
+          aria-label={t.header.reports}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition"
+          style={{
+            backgroundColor: 'var(--surface-2)',
+            borderColor: 'var(--border)',
+            color: 'var(--text)',
+          }}
+        >
+          <BarChart3 size={13} aria-hidden="true" />
+          <span className="hidden md:inline">{t.header.reports}</span>
         </button>
 
         <button
