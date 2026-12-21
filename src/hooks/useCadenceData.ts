@@ -184,7 +184,15 @@ export function useConnectIcsAccount() {
     mutationFn: (input: ConnectIcsInput) => client.connectIcsAccount(input),
     onSuccess: (account) => {
       queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
-        prev ? { ...prev, accounts: [...prev.accounts, account] } : prev,
+        prev
+          ? {
+              ...prev,
+              accounts: [
+                ...prev.accounts.filter((existing) => existing.id !== account.id),
+                account,
+              ],
+            }
+          : prev,
       );
     },
   });
@@ -197,7 +205,15 @@ export function useConnectOAuthAccount() {
     mutationFn: (input: ConnectOAuthInput) => client.connectOAuthAccount(input),
     onSuccess: (account) => {
       queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
-        prev ? { ...prev, accounts: [...prev.accounts, account] } : prev,
+        prev
+          ? {
+              ...prev,
+              accounts: [
+                ...prev.accounts.filter((existing) => existing.id !== account.id),
+                account,
+              ],
+            }
+          : prev,
       );
     },
   });
