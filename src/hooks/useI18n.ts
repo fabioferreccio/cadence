@@ -27,6 +27,8 @@ export interface Translations {
     previewToast: string;
     previewCalmBreak: string;
     alertsSuppressedNote: string;
+    demandHubShow: string;
+    demandHubHide: string;
   };
   timecard: {
     title: string;
@@ -76,6 +78,10 @@ export interface Translations {
     localAiOnline: string;
     localAiDeterministic: string;
     roadmapSlackDev: string;
+    devMessagingLabel: string;
+    devMessagingConfigure: string;
+    devMessagingConnectedCount: string;
+    writeEnabledBadge: string;
     providers: {
       google_calendar: string;
       outlook: string;
@@ -125,6 +131,11 @@ export interface Translations {
     emptyFiltered: string;
     hideLocally: string;
     unhideLocally: string;
+    rsvpGoing: string;
+    rsvpDeclineNotify: string;
+    rsvpAcceptedTag: string;
+    rsvpDeclinedTag: string;
+    rsvpWriteDisabledHint: string;
     hiddenMeetingsTitle: string;
     hiddenLocallyTag: string;
     localTag: string;
@@ -251,13 +262,34 @@ export interface Translations {
     create: string;
     cancel: string;
     localOnlyNotice: string;
+    destination: string;
+    destinationLocal: string;
+    externalWriteNotice: string;
   };
   integrations: {
     title: string;
     description: string;
     tabs: {
       calendars: string;
+      dev: string;
       ai: string;
+    };
+    externalWritesLabel: string;
+    externalWritesHint: string;
+    dev: {
+      securityNote: string;
+      connectedTitle: string;
+      empty: string;
+      connectTitle: string;
+      providerLabel: string;
+      labelLabel: string;
+      baseUrlLabel: string;
+      baseUrlPlaceholder: string;
+      tokenLabel: string;
+      tokenPlaceholder: string;
+      connectBtn: string;
+      connectedMsg: string;
+      errorMsg: string;
     };
     securityNote: string;
     connectedTitle: string;
@@ -406,6 +438,70 @@ export interface Translations {
     startBreak: string;
     delay15: string;
   };
+  demandHub: {
+    title: string;
+    collapsePanel: string;
+    expandPanel: string;
+    tabs: {
+      slack: string;
+      tasks: string;
+    };
+    slack: {
+      sync: string;
+      syncing: string;
+      searchPlaceholder: string;
+      emptyTitle: string;
+      emptyBody: string;
+      urgentBadge: string;
+      replyBtn: string;
+      closeDrawer: string;
+      drafting: string;
+      aiOptionsTitle: string;
+      sourceAi: string;
+      sourceDeterministic: string;
+      replyPlaceholder: string;
+      sendToSlack: string;
+      sending: string;
+      copy: string;
+      copied: string;
+      markDone: string;
+      defer: string;
+      sentNotice: string;
+      hitlNotice: string;
+    };
+    tasks: {
+      sync: string;
+      syncing: string;
+      searchPlaceholder: string;
+      filters: {
+        all: string;
+        gitlab: string;
+        github: string;
+        clickup: string;
+        failedCi: string;
+      };
+      autoMap: string;
+      autoMapping: string;
+      aiRank: string;
+      aiRanking: string;
+      rankBadge: string;
+      pipeline: {
+        passing: string;
+        failed: string;
+        running: string;
+        pending: string;
+      };
+      correlatedWith: string;
+      linkClickUp: string;
+      unlink: string;
+      bindToPomodoro: string;
+      boundNotice: string;
+      noPomodoroBlock: string;
+      emptyTitle: string;
+      emptyBody: string;
+      openExternal: string;
+    };
+  };
   common: {
     loading: string;
     errorTitle: string;
@@ -435,6 +531,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       previewToast: 'Test Tier 2 Toast',
       previewCalmBreak: 'Test Tier 3 Calm Break',
       alertsSuppressedNote: 'Suppressed while DND is active',
+      demandHubShow: 'Demand Hub',
+      demandHubHide: 'Hide Hub',
     },
     timecard: {
       title: 'Workday Timecard',
@@ -489,6 +587,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       localAiOnline: 'Online',
       localAiDeterministic: 'Deterministic Mode',
       roadmapSlackDev: 'Slack FIFO & Dev Tasks · v0.3.0',
+      devMessagingLabel: 'Dev & Messaging',
+      devMessagingConfigure: 'Configure',
+      devMessagingConnectedCount: 'connected',
+      writeEnabledBadge: 'Read/Write',
       providers: {
         google_calendar: 'Google Calendar',
         outlook: 'Outlook',
@@ -539,6 +641,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       emptyFiltered: 'No timeline blocks match this filter.',
       hideLocally: 'Hide',
       unhideLocally: 'Unhide',
+      rsvpGoing: 'Going ✓',
+      rsvpDeclineNotify: 'Decline & Notify',
+      rsvpAcceptedTag: 'Going',
+      rsvpDeclinedTag: 'Declined',
+      rsvpWriteDisabledHint: 'Enable opt-in External Writes in Integrations to notify organizer.',
       hiddenMeetingsTitle: 'Locally hidden meetings',
       hiddenLocallyTag: 'Hidden locally',
       localTag: 'Local',
@@ -694,6 +801,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       cancel: 'Cancel',
       localOnlyNotice:
         'Stored locally in Cadence SQLite. External calendar writes arrive in v0.3.0.',
+      destination: 'Destination',
+      destinationLocal: 'Local Only (Cadence SQLite)',
+      externalWriteNotice:
+        'Will create this event directly in your connected external calendar (opt-in write scope active).',
     },
     integrations: {
       title: 'Calendar Integrations',
@@ -701,7 +812,26 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         'Connect read-only calendars and configure optional Local AI & Skills. External writes arrive in v0.3.0.',
       tabs: {
         calendars: 'Calendars',
+        dev: 'Dev & Messaging',
         ai: 'Local AI & Skills',
+      },
+      externalWritesLabel: 'External Writes',
+      externalWritesHint: 'Opt-in write scope for external event creation & RSVP notifications.',
+      dev: {
+        securityNote:
+          'Personal Access Tokens (PATs) are stored exclusively in your OS Keychain — never in SQLite, logs, or exported backups.',
+        connectedTitle: 'Connected Dev & Messaging Accounts',
+        empty: 'No Dev or Messaging accounts connected yet.',
+        connectTitle: 'Connect PAT Account (Slack / GitLab / GitHub / ClickUp)',
+        providerLabel: 'Provider',
+        labelLabel: 'Account label',
+        baseUrlLabel: 'Base URL (optional)',
+        baseUrlPlaceholder: 'e.g. https://gitlab.company.com',
+        tokenLabel: 'Personal Access Token (PAT)',
+        tokenPlaceholder: 'Paste token (stored in OS Keychain)',
+        connectBtn: 'Connect Account',
+        connectedMsg: 'Account connected and token stored in OS Keychain.',
+        errorMsg: 'Unable to connect account:',
       },
       securityNote:
         'OAuth tokens are stored exclusively in your OS Keychain — never in SQLite, logs, or backups. PKCE flows embed zero client secrets.',
@@ -857,6 +987,70 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       startBreak: 'Start Break',
       delay15: 'Delay 15m',
     },
+    demandHub: {
+      title: 'Demand Hub & Tasks',
+      collapsePanel: 'Collapse right panel',
+      expandPanel: 'Expand right panel',
+      tabs: {
+        slack: 'Slack FIFO',
+        tasks: 'Tasks',
+      },
+      slack: {
+        sync: 'Sync',
+        syncing: 'Syncing…',
+        searchPlaceholder: 'Search Slack demands…',
+        emptyTitle: 'Queue is clear',
+        emptyBody: 'All Slack demands have been handled. Enjoy your focus block!',
+        urgentBadge: 'Urgent',
+        replyBtn: 'Reply / AI Options',
+        closeDrawer: 'Close',
+        drafting: 'Drafting AI options…',
+        aiOptionsTitle: 'AI Reply Options',
+        sourceAi: 'Local AI',
+        sourceDeterministic: 'Deterministic',
+        replyPlaceholder: 'Edit reply before sending to Slack…',
+        sendToSlack: 'Send to Slack',
+        sending: 'Sending…',
+        copy: 'Copy',
+        copied: 'Copied!',
+        markDone: 'Mark Done',
+        defer: 'Defer',
+        sentNotice: 'Reply sent to Slack and item marked done.',
+        hitlNotice: 'Human-in-the-Loop: replies are never auto-sent.',
+      },
+      tasks: {
+        sync: 'Sync',
+        syncing: 'Syncing…',
+        searchPlaceholder: 'Search GitLab, GitHub, ClickUp…',
+        filters: {
+          all: 'All',
+          gitlab: 'GitLab',
+          github: 'GitHub',
+          clickup: 'ClickUp',
+          failedCi: 'Failed CI',
+        },
+        autoMap: 'Auto-Map',
+        autoMapping: 'Mapping…',
+        aiRank: 'AI Rank',
+        aiRanking: 'Ranking…',
+        rankBadge: 'Rank',
+        pipeline: {
+          passing: 'Passing',
+          failed: 'Failed',
+          running: 'Running',
+          pending: 'Pending',
+        },
+        correlatedWith: 'Linked',
+        linkClickUp: 'Link ClickUp…',
+        unlink: 'Unlink',
+        bindToPomodoro: 'Bind to Pomodoro',
+        boundNotice: 'Task bound to Pomodoro block.',
+        noPomodoroBlock: 'No planned Pomodoro block available today.',
+        emptyTitle: 'No matching tasks',
+        emptyBody: 'Try another filter or sync your connected dev accounts.',
+        openExternal: 'Open in browser',
+      },
+    },
     common: {
       loading: 'Loading Cadence…',
       errorTitle: 'Unable to load Cadence state',
@@ -884,6 +1078,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       previewToast: 'Testar Toast Nível 2',
       previewCalmBreak: 'Testar Pausa Calma Nível 3',
       alertsSuppressedNote: 'Suprimidos enquanto o DND está ativo',
+      demandHubShow: 'Demandas',
+      demandHubHide: 'Ocultar Hub',
     },
     timecard: {
       title: 'Ponto do Dia',
@@ -938,6 +1134,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       localAiOnline: 'Online',
       localAiDeterministic: 'Modo Determinístico',
       roadmapSlackDev: 'Slack FIFO e Tarefas Dev · v0.3.0',
+      devMessagingLabel: 'Dev & Mensagens',
+      devMessagingConfigure: 'Configurar',
+      devMessagingConnectedCount: 'conectadas',
+      writeEnabledBadge: 'Leitura/Escrita',
       providers: {
         google_calendar: 'Google Calendar',
         outlook: 'Outlook',
@@ -988,6 +1188,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       emptyFiltered: 'Nenhum bloco corresponde a este filtro.',
       hideLocally: 'Ocultar',
       unhideLocally: 'Restaurar',
+      rsvpGoing: 'Vou ✓',
+      rsvpDeclineNotify: 'Recusar e Notificar',
+      rsvpAcceptedTag: 'Confirmado',
+      rsvpDeclinedTag: 'Recusado',
+      rsvpWriteDisabledHint: 'Ative Escrita Externa (opt-in) em Integrações para notificar o organizador.',
       hiddenMeetingsTitle: 'Reuniões ocultas localmente',
       hiddenLocallyTag: 'Oculta localmente',
       localTag: 'Local',
@@ -1143,6 +1348,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       cancel: 'Cancelar',
       localOnlyNotice:
         'Salvo localmente no SQLite do Cadence. Escrita em calendários externos chega na v0.3.0.',
+      destination: 'Destino',
+      destinationLocal: 'Somente Local (Cadence SQLite)',
+      externalWriteNotice:
+        'Criará este evento diretamente no calendário externo conectado (escopo opt-in ativo).',
     },
     integrations: {
       title: 'Integrações de Calendário',
@@ -1150,7 +1359,26 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         'Conecte calendários somente leitura e configure IA Local e Skills. Escritas externas chegam na v0.3.0.',
       tabs: {
         calendars: 'Calendários',
+        dev: 'Dev & Mensagens',
         ai: 'IA Local e Skills',
+      },
+      externalWritesLabel: 'Escrita Externa',
+      externalWritesHint: 'Escopo opt-in para criar eventos externos e enviar RSVP ao organizador.',
+      dev: {
+        securityNote:
+          'Personal Access Tokens (PATs) são salvos exclusivamente no OS Keychain — nunca no SQLite, logs ou backups.',
+        connectedTitle: 'Contas Dev & Mensagens Conectadas',
+        empty: 'Nenhuma conta Dev ou Mensagens conectada ainda.',
+        connectTitle: 'Conectar Conta via PAT (Slack / GitLab / GitHub / ClickUp)',
+        providerLabel: 'Provedor',
+        labelLabel: 'Rótulo da conta',
+        baseUrlLabel: 'Base URL (opcional)',
+        baseUrlPlaceholder: 'ex.: https://gitlab.empresa.com',
+        tokenLabel: 'Personal Access Token (PAT)',
+        tokenPlaceholder: 'Cole o token (armazenado no OS Keychain)',
+        connectBtn: 'Conectar Conta',
+        connectedMsg: 'Conta conectada e token salvo no OS Keychain.',
+        errorMsg: 'Não foi possível conectar a conta:',
       },
       securityNote:
         'Tokens OAuth ficam exclusivamente no Keychain do sistema — nunca em SQLite, logs ou backups. Fluxos PKCE não usam client_secret.',
@@ -1306,6 +1534,70 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       startBreak: 'Iniciar Pausa',
       delay15: 'Adiar 15m',
     },
+    demandHub: {
+      title: 'Central de Demandas e Tarefas',
+      collapsePanel: 'Recolher painel direito',
+      expandPanel: 'Expandir painel direito',
+      tabs: {
+        slack: 'Slack FIFO',
+        tasks: 'Tarefas',
+      },
+      slack: {
+        sync: 'Sincronizar',
+        syncing: 'Sincronizando…',
+        searchPlaceholder: 'Buscar demandas do Slack…',
+        emptyTitle: 'Fila limpa',
+        emptyBody: 'Todas as demandas do Slack foram tratadas. Aproveite seu bloco de foco!',
+        urgentBadge: 'Urgente',
+        replyBtn: 'Responder / Opções IA',
+        closeDrawer: 'Fechar',
+        drafting: 'Gerando opções de resposta…',
+        aiOptionsTitle: 'Opções de Resposta IA',
+        sourceAi: 'IA Local',
+        sourceDeterministic: 'Determinístico',
+        replyPlaceholder: 'Edite a resposta antes de enviar ao Slack…',
+        sendToSlack: 'Enviar ao Slack',
+        sending: 'Enviando…',
+        copy: 'Copiar',
+        copied: 'Copiado!',
+        markDone: 'Concluir',
+        defer: 'Adiar',
+        sentNotice: 'Resposta enviada ao Slack e item concluído.',
+        hitlNotice: 'Human-in-the-Loop: respostas nunca são enviadas automaticamente.',
+      },
+      tasks: {
+        sync: 'Sincronizar',
+        syncing: 'Sincronizando…',
+        searchPlaceholder: 'Buscar GitLab, GitHub, ClickUp…',
+        filters: {
+          all: 'Todas',
+          gitlab: 'GitLab',
+          github: 'GitHub',
+          clickup: 'ClickUp',
+          failedCi: 'CI Falhou',
+        },
+        autoMap: 'Auto-Mapear',
+        autoMapping: 'Mapeando…',
+        aiRank: 'Ranque IA',
+        aiRanking: 'Ranqueando…',
+        rankBadge: 'Rank',
+        pipeline: {
+          passing: 'Passou',
+          failed: 'Falhou',
+          running: 'Rodando',
+          pending: 'Pendente',
+        },
+        correlatedWith: 'Vinculada',
+        linkClickUp: 'Vincular ClickUp…',
+        unlink: 'Desvincular',
+        bindToPomodoro: 'Vincular ao Pomodoro',
+        boundNotice: 'Tarefa vinculada ao bloco Pomodoro.',
+        noPomodoroBlock: 'Nenhum bloco Pomodoro planejado disponível hoje.',
+        emptyTitle: 'Nenhuma tarefa encontrada',
+        emptyBody: 'Tente outro filtro ou sincronize suas contas conectadas.',
+        openExternal: 'Abrir no navegador',
+      },
+    },
     common: {
       loading: 'Carregando Cadence…',
       errorTitle: 'Não foi possível carregar o Cadence',
@@ -1333,6 +1625,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       previewToast: 'Probar Toast Nivel 2',
       previewCalmBreak: 'Probar Pausa Calma Nivel 3',
       alertsSuppressedNote: 'Suprimidas mientras DND está activo',
+      demandHubShow: 'Demandas',
+      demandHubHide: 'Ocultar Hub',
     },
     timecard: {
       title: 'Registro Diario',
@@ -1387,6 +1681,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       localAiOnline: 'Online',
       localAiDeterministic: 'Modo Determinista',
       roadmapSlackDev: 'Slack FIFO y Tareas Dev · v0.3.0',
+      devMessagingLabel: 'Dev y Mensajería',
+      devMessagingConfigure: 'Configurar',
+      devMessagingConnectedCount: 'conectadas',
+      writeEnabledBadge: 'Lectura/Escritura',
       providers: {
         google_calendar: 'Google Calendar',
         outlook: 'Outlook',
@@ -1437,6 +1735,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       emptyFiltered: 'Ningún bloque coincide con este filtro.',
       hideLocally: 'Ocultar',
       unhideLocally: 'Mostrar',
+      rsvpGoing: 'Asistiré ✓',
+      rsvpDeclineNotify: 'Rechazar y Notificar',
+      rsvpAcceptedTag: 'Confirmado',
+      rsvpDeclinedTag: 'Rechazado',
+      rsvpWriteDisabledHint: 'Activa Escrituras Externas (opt-in) en Integraciones para notificar al organizador.',
       hiddenMeetingsTitle: 'Reuniones ocultas localmente',
       hiddenLocallyTag: 'Oculta localmente',
       localTag: 'Local',
@@ -1592,6 +1895,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       cancel: 'Cancelar',
       localOnlyNotice:
         'Guardado localmente en SQLite de Cadence. Las escrituras externas llegan en v0.3.0.',
+      destination: 'Destino',
+      destinationLocal: 'Solo Local (Cadence SQLite)',
+      externalWriteNotice:
+        'Creará este evento directamente en tu calendario externo conectado (alcance opt-in activo).',
     },
     integrations: {
       title: 'Integraciones de Calendario',
@@ -1599,7 +1906,26 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         'Conecta calendarios de solo lectura y configura IA Local y Skills. Escrituras externas en v0.3.0.',
       tabs: {
         calendars: 'Calendarios',
+        dev: 'Dev y Mensajería',
         ai: 'IA Local y Skills',
+      },
+      externalWritesLabel: 'Escrituras Externas',
+      externalWritesHint: 'Alcance opt-in para crear eventos externos y notificar RSVP.',
+      dev: {
+        securityNote:
+          'Los Personal Access Tokens (PAT) se guardan exclusivamente en tu OS Keychain — nunca en SQLite, logs ni backups.',
+        connectedTitle: 'Cuentas Dev y Mensajería Conectadas',
+        empty: 'Aún no hay cuentas de Dev o Mensajería conectadas.',
+        connectTitle: 'Conectar Cuenta PAT (Slack / GitLab / GitHub / ClickUp)',
+        providerLabel: 'Proveedor',
+        labelLabel: 'Etiqueta de cuenta',
+        baseUrlLabel: 'Base URL (opcional)',
+        baseUrlPlaceholder: 'ej.: https://gitlab.empresa.com',
+        tokenLabel: 'Personal Access Token (PAT)',
+        tokenPlaceholder: 'Pega el token (guardado en OS Keychain)',
+        connectBtn: 'Conectar Cuenta',
+        connectedMsg: 'Cuenta conectada y token guardado en OS Keychain.',
+        errorMsg: 'No se pudo conectar la cuenta:',
       },
       securityNote:
         'Los tokens OAuth viven solo en el llavero del sistema — nunca en SQLite, logs ni backups. PKCE no usa client_secret.',
@@ -1754,6 +2080,70 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       startBreak: 'Iniciar Pausa',
       delay15: 'Posponer 15m',
     },
+    demandHub: {
+      title: 'Centro de Demandas y Tareas',
+      collapsePanel: 'Contraer panel derecho',
+      expandPanel: 'Expandir panel derecho',
+      tabs: {
+        slack: 'Slack FIFO',
+        tasks: 'Tareas',
+      },
+      slack: {
+        sync: 'Sincronizar',
+        syncing: 'Sincronizando…',
+        searchPlaceholder: 'Buscar demandas de Slack…',
+        emptyTitle: 'Cola limpia',
+        emptyBody: 'Todas las demandas de Slack fueron atendidas. ¡Disfruta tu bloque de enfoque!',
+        urgentBadge: 'Urgente',
+        replyBtn: 'Responder / Opciones IA',
+        closeDrawer: 'Cerrar',
+        drafting: 'Generando opciones de respuesta…',
+        aiOptionsTitle: 'Opciones de Respuesta IA',
+        sourceAi: 'IA Local',
+        sourceDeterministic: 'Determinístico',
+        replyPlaceholder: 'Edita la respuesta antes de enviar a Slack…',
+        sendToSlack: 'Enviar a Slack',
+        sending: 'Enviando…',
+        copy: 'Copiar',
+        copied: '¡Copiado!',
+        markDone: 'Completar',
+        defer: 'Posponer',
+        sentNotice: 'Respuesta enviada a Slack y marcada como completada.',
+        hitlNotice: 'Human-in-the-Loop: las respuestas nunca se envían automáticamente.',
+      },
+      tasks: {
+        sync: 'Sincronizar',
+        syncing: 'Sincronizando…',
+        searchPlaceholder: 'Buscar GitLab, GitHub, ClickUp…',
+        filters: {
+          all: 'Todas',
+          gitlab: 'GitLab',
+          github: 'GitHub',
+          clickup: 'ClickUp',
+          failedCi: 'CI Falló',
+        },
+        autoMap: 'Auto-Mapear',
+        autoMapping: 'Mapeando…',
+        aiRank: 'Orden IA',
+        aiRanking: 'Ordenando…',
+        rankBadge: 'Rank',
+        pipeline: {
+          passing: 'Pasó',
+          failed: 'Falló',
+          running: 'Ejecutando',
+          pending: 'Pendiente',
+        },
+        correlatedWith: 'Vinculada',
+        linkClickUp: 'Vincular ClickUp…',
+        unlink: 'Desvincular',
+        bindToPomodoro: 'Vincular a Pomodoro',
+        boundNotice: 'Tarea vinculada al bloque Pomodoro.',
+        noPomodoroBlock: 'No hay bloques Pomodoro planificados hoy.',
+        emptyTitle: 'Sin tareas coincidentes',
+        emptyBody: 'Prueba otro filtro o sincroniza tus cuentas conectadas.',
+        openExternal: 'Abrir en el navegador',
+      },
+    },
     common: {
       loading: 'Cargando Cadence…',
       errorTitle: 'No se pudo cargar Cadence',
@@ -1781,6 +2171,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       previewToast: 'Prova Toast Livello 2',
       previewCalmBreak: 'Prova Pausa Calma Livello 3',
       alertsSuppressedNote: 'Disattivati mentre DND è attivo',
+      demandHubShow: 'Demand Hub',
+      demandHubHide: 'Nascondi Hub',
     },
     timecard: {
       title: 'Cartellino Giornaliero',
@@ -1835,6 +2227,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       localAiOnline: 'Online',
       localAiDeterministic: 'Modalità Deterministica',
       roadmapSlackDev: 'Slack FIFO e Task Dev · v0.3.0',
+      devMessagingLabel: 'Dev e Messaggistica',
+      devMessagingConfigure: 'Configura',
+      devMessagingConnectedCount: 'connessi',
+      writeEnabledBadge: 'Lettura/Scrittura',
       providers: {
         google_calendar: 'Google Calendar',
         outlook: 'Outlook',
@@ -1885,6 +2281,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       emptyFiltered: 'Nessun blocco corrisponde a questo filtro.',
       hideLocally: 'Nascondi',
       unhideLocally: 'Mostra',
+      rsvpGoing: 'Partecipo ✓',
+      rsvpDeclineNotify: 'Rifiuta e Notifica',
+      rsvpAcceptedTag: 'Confermato',
+      rsvpDeclinedTag: 'Rifiutato',
+      rsvpWriteDisabledHint: 'Abilita Scritture Esterne (opt-in) in Integrazioni per notificare l’organizzatore.',
       hiddenMeetingsTitle: 'Riunioni nascoste localmente',
       hiddenLocallyTag: 'Nascosta localmente',
       localTag: 'Locale',
@@ -2040,6 +2441,10 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       cancel: 'Annulla',
       localOnlyNotice:
         'Salvato localmente in SQLite di Cadence. La scrittura esterna arriva nella v0.3.0.',
+      destination: 'Destinazione',
+      destinationLocal: 'Solo Locale (Cadence SQLite)',
+      externalWriteNotice:
+        'Creerà questo evento direttamente nel calendario esterno connesso (ambito opt-in attivo).',
     },
     integrations: {
       title: 'Integrazioni Calendario',
@@ -2047,7 +2452,26 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         'Collega calendari in sola lettura e configura IA Locale e Skill. Scritture esterne nella v0.3.0.',
       tabs: {
         calendars: 'Calendari',
+        dev: 'Dev e Messaggistica',
         ai: 'IA Locale e Skill',
+      },
+      externalWritesLabel: 'Scritture Esterne',
+      externalWritesHint: 'Ambito opt-in per creare eventi esterni e inviare RSVP.',
+      dev: {
+        securityNote:
+          'I Personal Access Token (PAT) sono salvati esclusivamente nel tuo OS Keychain — mai in SQLite, log o backup.',
+        connectedTitle: 'Account Dev e Messaggistica Connessi',
+        empty: 'Nessun account Dev o Messaggistica connesso.',
+        connectTitle: 'Connetti Account PAT (Slack / GitLab / GitHub / ClickUp)',
+        providerLabel: 'Provider',
+        labelLabel: 'Etichetta account',
+        baseUrlLabel: 'Base URL (opzionale)',
+        baseUrlPlaceholder: 'es.: https://gitlab.azienda.com',
+        tokenLabel: 'Personal Access Token (PAT)',
+        tokenPlaceholder: 'Incolla il token (salvato nel OS Keychain)',
+        connectBtn: 'Connetti Account',
+        connectedMsg: 'Account connesso e token salvato nel OS Keychain.',
+        errorMsg: 'Impossibile connettere l’account:',
       },
       securityNote:
         'I token OAuth sono salvati solo nel Portachiavi di sistema — mai in SQLite, log o backup. PKCE non usa client_secret.',
@@ -2201,6 +2625,70 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       calmBreakBody: 'Allontanati brevemente dallo schermo. Idratati e respira.',
       startBreak: 'Avvia Pausa',
       delay15: 'Posticipa 15m',
+    },
+    demandHub: {
+      title: 'Hub Richieste e Task',
+      collapsePanel: 'Comprimi pannello destro',
+      expandPanel: 'Espandi pannello destro',
+      tabs: {
+        slack: 'Slack FIFO',
+        tasks: 'Task',
+      },
+      slack: {
+        sync: 'Sincronizza',
+        syncing: 'Sincronizzazione…',
+        searchPlaceholder: 'Cerca richieste Slack…',
+        emptyTitle: 'Coda vuota',
+        emptyBody: 'Tutte le richieste Slack sono state gestite. Goditi il tuo blocco di focus!',
+        urgentBadge: 'Urgente',
+        replyBtn: 'Rispondi / Opzioni IA',
+        closeDrawer: 'Chiudi',
+        drafting: 'Generazione opzioni IA…',
+        aiOptionsTitle: 'Opzioni di Risposta IA',
+        sourceAi: 'IA Locale',
+        sourceDeterministic: 'Deterministico',
+        replyPlaceholder: 'Modifica la risposta prima di inviare a Slack…',
+        sendToSlack: 'Invia a Slack',
+        sending: 'Invio…',
+        copy: 'Copia',
+        copied: 'Copiato!',
+        markDone: 'Completa',
+        defer: 'Rimanda',
+        sentNotice: 'Risposta inviata a Slack e richiesta completata.',
+        hitlNotice: 'Human-in-the-Loop: le risposte non vengono mai inviate automaticamente.',
+      },
+      tasks: {
+        sync: 'Sincronizza',
+        syncing: 'Sincronizzazione…',
+        searchPlaceholder: 'Cerca GitLab, GitHub, ClickUp…',
+        filters: {
+          all: 'Tutti',
+          gitlab: 'GitLab',
+          github: 'GitHub',
+          clickup: 'ClickUp',
+          failedCi: 'CI Fallita',
+        },
+        autoMap: 'Auto-Mappa',
+        autoMapping: 'Mappatura…',
+        aiRank: 'Ordine IA',
+        aiRanking: 'Ordinamento…',
+        rankBadge: 'Rank',
+        pipeline: {
+          passing: 'Superata',
+          failed: 'Fallita',
+          running: 'In corso',
+          pending: 'In attesa',
+        },
+        correlatedWith: 'Collegato',
+        linkClickUp: 'Collega ClickUp…',
+        unlink: 'Scollega',
+        bindToPomodoro: 'Collega a Pomodoro',
+        boundNotice: 'Task collegato al blocco Pomodoro.',
+        noPomodoroBlock: 'Nessun blocco Pomodoro pianificato oggi.',
+        emptyTitle: 'Nessun task corrispondente',
+        emptyBody: 'Prova un altro filtro o sincronizza i tuoi account.',
+        openExternal: 'Apri nel browser',
+      },
     },
     common: {
       loading: 'Caricamento Cadence…',

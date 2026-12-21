@@ -8,9 +8,11 @@ import type {
   AiAgentSkill,
   ConnectIcsInput,
   ConnectOAuthInput,
+  ConnectPatInput,
   LocalAiConfig,
   LocalAiHealth,
   LocalAiProviderKind,
+  PatProviderKind,
 } from '../../api/cadenceClient';
 import {
   useAiSkills,
@@ -22,7 +24,7 @@ import {
 } from '../../hooks/useCadenceData';
 import type { Translations } from '../../hooks/useI18n';
 
-export type IntegrationsTab = 'calendars' | 'ai';
+export type IntegrationsTab = 'calendars' | 'dev' | 'ai';
 
 export interface IntegrationsModalProps {
   open: boolean;
@@ -35,6 +37,8 @@ export interface IntegrationsModalProps {
   t: Translations;
   onConnectIcs: (input: ConnectIcsInput) => void;
   onConnectOAuth: (input: ConnectOAuthInput) => void;
+  onConnectPat: (input: ConnectPatInput) => void;
+  onSetWriteEnabled: (accountId: string, enabled: boolean) => void;
   onDisconnect: (accountId: string) => void;
   onSyncAll: () => void;
   onClose: () => void;
@@ -66,6 +70,8 @@ export function IntegrationsModal({
   t,
   onConnectIcs,
   onConnectOAuth,
+  onConnectPat,
+  onSetWriteEnabled,
   onDisconnect,
   onSyncAll,
   onClose,
@@ -80,6 +86,13 @@ export function IntegrationsModal({
   const [oauthProvider, setOauthProvider] = useState<'google_calendar' | 'outlook'>('google_calendar');
   const [oauthLabel, setOauthLabel] = useState('');
   const [clientId, setClientId] = useState('');
+
+  // Dev & Messaging PAT tab state
+  const [patProvider, setPatProvider] = useState<PatProviderKind>('gitlab');
+  const [patLabel, setPatLabel] = useState('');
+  const [patBaseUrl, setPatBaseUrl] = useState('');
+  const [patToken, setPatToken] = useState('');
+  const [patFeedback, setPatFeedback] = useState<string | null>(null);
 
   // Local AI & Skills state
   const configQuery = useLocalAiConfig(open && activeTab === 'ai');
@@ -283,6 +296,34 @@ export function IntegrationsModal({
     }
   };
 
+  const handlePatSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const token = patToken.trim();
+    if (!token) return;
+    onConnectPat({
+      provider: patProvider,
+      label: patLabel.trim() || t.connections.providers[patProvider],
+      base_url: patBaseUrl.trim() || null,
+      token,
+    });
+    setPatLabel('');
+    setPatBaseUrl('');
+    setPatToken('');
+    setPatFeedback(t.integrations.dev.connectedMsg);
+  };
+
+  const calendarAccounts = accounts.filter(
+    (acc) =>
+      acc.provider === 'google_calendar' || acc.provider === 'outlook' || acc.provider === 'ics',
+  );
+  const devAccounts = accounts.filter(
+    (acc) =>
+      acc.provider === 'slack' ||
+      acc.provider === 'gitlab' ||
+      acc.provider === 'github' ||
+      acc.provider === 'clickup',
+  );
+
   const isCustomSkill = skillDraft ? !BUILTIN_SKILL_IDS.has(skillDraft.id) : false;
 
   return (
@@ -318,15 +359,16 @@ export function IntegrationsModal({
             className="flex min-h-0 flex-1 flex-col gap-3"
           >
             <Tabs.List
-              className="grid grid-cols-2 gap-1 rounded-xl border p-1"
+              className="grid grid-cols-3 gap-1 rounded-xl border p-1"
               style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
             >
-              {(['calendars', 'ai'] as const).map((tabKey) => {
+              {(['calendars', 'dev', 'ai'] as const).map((tabKey) => {
                 const isActive = activeTab === tabKey;
                 return (
                   <Tabs.Trigger
                     key={tabKey}
                     value={tabKey}
+                    data-testid={tabKey === 'dev' ? 'int-tab-dev' : undefined}
                     className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition"
                     style={
                       isActive
@@ -381,41 +423,82 @@ export function IntegrationsModal({
                       {t.integrations.syncAll}
                     </button>
                   </div>
-                  {accounts.length === 0 ? (
+                  {calendarAccounts.length === 0 ? (
                     <p className="text-xs" style={{ color: 'var(--muted)' }}>
                       {t.connections.empty}
                     </p>
                   ) : (
                     <ul className="flex flex-col gap-1.5">
-                      {accounts.map((acc) => (
-                        <li
-                          key={acc.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
-                          style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate font-semibold">{acc.label}</div>
-                            <div className="text-[10px]" style={{ color: 'var(--muted)' }}>
-                              {t.connections.providers[acc.provider]} · {acc.auth_status}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={isPending}
-                            onClick={() => onDisconnect(acc.id)}
-                            aria-label={`${t.integrations.disconnect} ${acc.label}`}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium disabled:opacity-50"
-                            style={{
-                              color: 'var(--danger-text)',
-                              borderColor: 'var(--danger-border)',
-                              backgroundColor: 'var(--danger-soft)',
-                            }}
+                      {calendarAccounts.map((acc) => {
+                        const supportsExternalWrites =
+                          acc.provider === 'google_calendar' || acc.provider === 'outlook';
+                        return (
+                          <li
+                            key={acc.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                            style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
                           >
-                            <Trash2 size={11} aria-hidden="true" />
-                            {t.integrations.disconnect}
-                          </button>
-                        </li>
-                      ))}
+                            <div className="min-w-0">
+                              <div className="truncate font-semibold">{acc.label}</div>
+                              <div className="text-[10px]" style={{ color: 'var(--muted)' }}>
+                                {t.connections.providers[acc.provider]} · {acc.auth_status}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              {supportsExternalWrites ? (
+                                <div className="flex items-center gap-1.5" title={t.integrations.externalWritesHint}>
+                                  <label
+                                    htmlFor={`write-switch-${acc.id}`}
+                                    className="cursor-pointer text-[11px] font-medium"
+                                    style={{ color: 'var(--muted)' }}
+                                  >
+                                    {t.integrations.externalWritesLabel}
+                                  </label>
+                                  <Switch.Root
+                                    id={`write-switch-${acc.id}`}
+                                    aria-label={`${t.integrations.externalWritesLabel} ${acc.label}`}
+                                    checked={Boolean(acc.write_enabled)}
+                                    onCheckedChange={(checked) => onSetWriteEnabled(acc.id, checked)}
+                                    className="relative h-5 w-9 shrink-0 cursor-pointer rounded-full border transition"
+                                    style={{
+                                      backgroundColor: acc.write_enabled
+                                        ? 'var(--emerald)'
+                                        : 'var(--surface-2)',
+                                      borderColor: acc.write_enabled
+                                        ? 'var(--emerald-border)'
+                                        : 'var(--border-strong)',
+                                    }}
+                                  >
+                                    <Switch.Thumb
+                                      className="block h-3.5 w-3.5 rounded-full bg-white transition-transform"
+                                      style={{
+                                        transform: acc.write_enabled
+                                          ? 'translateX(17px)'
+                                          : 'translateX(2px)',
+                                      }}
+                                    />
+                                  </Switch.Root>
+                                </div>
+                              ) : null}
+                              <button
+                                type="button"
+                                disabled={isPending}
+                                onClick={() => onDisconnect(acc.id)}
+                                aria-label={`${t.integrations.disconnect} ${acc.label}`}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium disabled:opacity-50"
+                                style={{
+                                  color: 'var(--danger-text)',
+                                  borderColor: 'var(--danger-border)',
+                                  backgroundColor: 'var(--danger-soft)',
+                                }}
+                              >
+                                <Trash2 size={11} aria-hidden="true" />
+                                {t.integrations.disconnect}
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -543,6 +626,155 @@ export function IntegrationsModal({
                       }}
                     >
                       {t.integrations.connectOAuthBtn}
+                    </button>
+                  </div>
+                </form>
+              </Tabs.Content>
+
+              <Tabs.Content value="dev" className="flex flex-col gap-3">
+                <div
+                  className="flex items-start gap-2 rounded-xl border p-3 text-[11px] leading-relaxed"
+                  style={{
+                    backgroundColor: 'var(--emerald-soft)',
+                    borderColor: 'var(--emerald-border)',
+                    color: 'var(--emerald-text)',
+                  }}
+                >
+                  <ShieldCheck size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{t.integrations.dev.securityNote}</span>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <h3 className="text-[11px] font-bold tracking-wider uppercase" style={{ color: 'var(--muted)' }}>
+                    {t.integrations.dev.connectedTitle} ({devAccounts.length})
+                  </h3>
+                  {devAccounts.length === 0 ? (
+                    <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                      {t.integrations.dev.empty}
+                    </p>
+                  ) : (
+                    <ul className="flex flex-col gap-1.5" data-testid="dev-accounts-list">
+                      {devAccounts.map((acc) => (
+                        <li
+                          key={acc.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                          style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold">{acc.label}</div>
+                            <div className="text-[10px]" style={{ color: 'var(--muted)' }}>
+                              {t.connections.providers[acc.provider]}
+                              {acc.base_url ? ` · ${acc.base_url}` : ''} · {acc.auth_status}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => onDisconnect(acc.id)}
+                            aria-label={`${t.integrations.disconnect} ${acc.label}`}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium disabled:opacity-50"
+                            style={{
+                              color: 'var(--danger-text)',
+                              borderColor: 'var(--danger-border)',
+                              backgroundColor: 'var(--danger-soft)',
+                            }}
+                          >
+                            <Trash2 size={11} aria-hidden="true" />
+                            {t.integrations.disconnect}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <form
+                  onSubmit={handlePatSubmit}
+                  className="flex flex-col gap-2.5 rounded-xl border p-3.5"
+                  style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+                >
+                  <h3 className="text-xs font-semibold">{t.integrations.dev.connectTitle}</h3>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="pat-provider" className="text-[10px] font-semibold" style={{ color: 'var(--muted)' }}>
+                        {t.integrations.dev.providerLabel}
+                      </label>
+                      <select
+                        id="pat-provider"
+                        value={patProvider}
+                        onChange={(e) => setPatProvider(e.target.value as PatProviderKind)}
+                        className="rounded-lg border px-2.5 py-1.5 text-xs"
+                        style={inputStyle}
+                      >
+                        <option value="slack">Slack</option>
+                        <option value="gitlab">GitLab</option>
+                        <option value="github">GitHub</option>
+                        <option value="clickup">ClickUp</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="pat-label" className="text-[10px] font-semibold" style={{ color: 'var(--muted)' }}>
+                        {t.integrations.dev.labelLabel}
+                      </label>
+                      <input
+                        id="pat-label"
+                        type="text"
+                        placeholder="Work GitLab"
+                        value={patLabel}
+                        onChange={(e) => setPatLabel(e.target.value)}
+                        className="rounded-lg border px-2.5 py-1.5 text-xs"
+                        style={inputStyle}
+                      />
+                    </div>
+                  </div>
+                  {patProvider === 'gitlab' || patProvider === 'github' ? (
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="pat-base-url" className="text-[10px] font-semibold" style={{ color: 'var(--muted)' }}>
+                        {t.integrations.dev.baseUrlLabel}
+                      </label>
+                      <input
+                        id="pat-base-url"
+                        type="url"
+                        placeholder={t.integrations.dev.baseUrlPlaceholder}
+                        value={patBaseUrl}
+                        onChange={(e) => setPatBaseUrl(e.target.value)}
+                        className="rounded-lg border px-2.5 py-1.5 text-xs"
+                        style={inputStyle}
+                      />
+                    </div>
+                  ) : null}
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="pat-token" className="text-[10px] font-semibold" style={{ color: 'var(--muted)' }}>
+                      {t.integrations.dev.tokenLabel}
+                    </label>
+                    <input
+                      id="pat-token"
+                      type="password"
+                      required
+                      placeholder={t.integrations.dev.tokenPlaceholder}
+                      value={patToken}
+                      onChange={(e) => setPatToken(e.target.value)}
+                      className="rounded-lg border px-2.5 py-1.5 text-xs"
+                      style={inputStyle}
+                    />
+                  </div>
+                  {patFeedback ? (
+                    <p role="status" className="text-[11px]" style={{ color: 'var(--emerald-text)' }}>
+                      {patFeedback}
+                    </p>
+                  ) : null}
+                  <div>
+                    <button
+                      type="submit"
+                      disabled={isPending || !patToken.trim()}
+                      className="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+                      style={{
+                        backgroundColor: 'var(--emerald-soft)',
+                        borderColor: 'var(--emerald-border)',
+                        color: 'var(--emerald-text)',
+                      }}
+                    >
+                      {t.integrations.dev.connectBtn}
                     </button>
                   </div>
                 </form>

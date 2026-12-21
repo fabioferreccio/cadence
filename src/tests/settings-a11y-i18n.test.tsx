@@ -75,7 +75,7 @@ describe('Settings, Accessibility, Theme & Decoupled i18n', () => {
     expect(client.getState().settings.country_code).toBe('BR');
   });
 
-  it('shows expired account Reconnect CTA, real Local AI row, and v0.3.0 roadmap row in ConnectionsCard', async () => {
+  it('shows expired account Reconnect CTA, real Local AI row, and Dev & Messaging row in ConnectionsCard', async () => {
     // Arrange
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({
@@ -100,12 +100,13 @@ describe('Settings, Accessibility, Theme & Decoupled i18n', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Calendar Integrations' });
     const keychainNote = within(dialog).getByText(/OS Keychain/i);
     const localAiRow = screen.getByTestId('connections-local-ai-row');
+    const devRow = screen.getByTestId('connections-dev-row');
 
     // Assert
     expect(keychainNote).toBeInTheDocument();
     expect(localAiRow).toHaveTextContent('Local AI');
     expect(localAiRow).toHaveTextContent('Deterministic Mode');
-    expect(screen.getByText('Slack FIFO & Dev Tasks · v0.3.0')).toBeInTheDocument();
+    expect(devRow).toHaveTextContent('Dev & Messaging');
   });
 
   it('maps OS locale strings and suggested holiday countries cleanly', () => {

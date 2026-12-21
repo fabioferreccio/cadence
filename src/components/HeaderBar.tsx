@@ -5,6 +5,7 @@ import {
   BellOff,
   Calendar,
   Moon,
+  PanelRight,
   PictureInPicture2,
   Settings,
   Sun,
@@ -20,10 +21,12 @@ export interface HeaderBarProps {
   resolvedTheme: 'dark' | 'light';
   dnd: DndState;
   showMiniWidgetPreview: boolean;
+  showDemandHub: boolean;
   t: Translations;
   onLocaleChange: (locale: Locale) => void;
   onToggleDnd: () => void;
   onToggleTheme: () => void;
+  onToggleDemandHub: () => void;
   onOpenReports: () => void;
   onOpenSettings: () => void;
   onOpenIntegrations: () => void;
@@ -46,10 +49,12 @@ export function HeaderBar({
   resolvedTheme,
   dnd,
   showMiniWidgetPreview,
+  showDemandHub,
   t,
   onLocaleChange,
   onToggleDnd,
   onToggleTheme,
+  onToggleDemandHub,
   onOpenReports,
   onOpenSettings,
   onOpenIntegrations,
@@ -126,6 +131,32 @@ export function HeaderBar({
         >
           {dnd.active ? <BellOff size={13} aria-hidden="true" /> : <Bell size={13} aria-hidden="true" />}
           <span>{dnd.active ? t.header.autoDndOn : t.header.autoDndOff}</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="toggle-demand-hub-btn"
+          onClick={onToggleDemandHub}
+          aria-pressed={showDemandHub}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition"
+          style={
+            showDemandHub
+              ? {
+                  backgroundColor: 'var(--focus-soft)',
+                  borderColor: 'var(--focus-border)',
+                  color: 'var(--focus-text)',
+                }
+              : {
+                  backgroundColor: 'var(--surface-2)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text)',
+                }
+          }
+        >
+          <PanelRight size={13} aria-hidden="true" />
+          <span className="hidden sm:inline">
+            {showDemandHub ? t.header.demandHubHide : t.header.demandHubShow}
+          </span>
         </button>
 
         <button

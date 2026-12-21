@@ -1,4 +1,4 @@
-import { RefreshCw, Sparkles } from 'lucide-react';
+import { Plug, RefreshCw, Sparkles } from 'lucide-react';
 import type { Account, LocalAiHealth } from '../api/cadenceClient';
 import type { Translations } from '../hooks/useI18n';
 
@@ -11,6 +11,7 @@ export interface ConnectionsCardProps {
   t: Translations;
   onManage: () => void;
   onOpenLocalAi: () => void;
+  onOpenDevMessaging: () => void;
   onReconnect: (account: Account) => void;
 }
 
@@ -23,8 +24,11 @@ export function ConnectionsCard({
   t,
   onManage,
   onOpenLocalAi,
+  onOpenDevMessaging,
   onReconnect,
 }: ConnectionsCardProps) {
+  const devProviders = new Set(['slack', 'gitlab', 'github', 'clickup']);
+  const devAccountsCount = accounts.filter((a) => devProviders.has(a.provider)).length;
   return (
     <section aria-labelledby="connections-heading" className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -122,7 +126,10 @@ export function ConnectionsCard({
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[10px]" style={{ color: 'var(--muted)' }}>
                   <span>
-                    {t.connections.providers[account.provider]} · {t.connections.readOnlyBadge}
+                    {t.connections.providers[account.provider]} ·{' '}
+                    {account.write_enabled
+                      ? t.connections.writeEnabledBadge
+                      : t.connections.readOnlyBadge}
                   </span>
                   {account.auth_status === 'expired' ? (
                     <button
@@ -195,19 +202,46 @@ export function ConnectionsCard({
           </span>
         </button>
 
-        <div
-          className="flex items-center justify-between rounded-xl border border-dashed px-3 py-2 text-[11px] opacity-70"
-          style={{ borderColor: 'var(--border-strong)', color: 'var(--muted)' }}
+        <button
+          type="button"
+          data-testid="connections-dev-row"
+          onClick={onOpenDevMessaging}
+          className="cadence-surface flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition hover:opacity-95"
         >
-          <span className="inline-flex items-center gap-2">
+          <span className="flex min-w-0 items-center gap-2">
             <span
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: 'var(--slate)' }}
+              className="inline-flex h-2 w-2 shrink-0 rounded-full"
+              style={{
+                backgroundColor: devAccountsCount > 0 ? 'var(--emerald)' : 'var(--slate)',
+              }}
               aria-hidden="true"
             />
-            {t.connections.roadmapSlackDev}
+            <span className="inline-flex items-center gap-1 truncate font-medium">
+              <Plug size={11} aria-hidden="true" style={{ color: 'var(--focus-text)' }} />
+              {t.connections.devMessagingLabel}
+            </span>
           </span>
-        </div>
+          <span
+            className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+            style={
+              devAccountsCount > 0
+                ? {
+                    backgroundColor: 'var(--emerald-soft)',
+                    borderColor: 'var(--emerald-border)',
+                    color: 'var(--emerald-text)',
+                  }
+                : {
+                    backgroundColor: 'var(--surface-2)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--muted)',
+                  }
+            }
+          >
+            {devAccountsCount > 0
+              ? `${devAccountsCount} ${t.connections.devMessagingConnectedCount}`
+              : t.connections.devMessagingConfigure}
+          </span>
+        </button>
       </div>
     </section>
   );

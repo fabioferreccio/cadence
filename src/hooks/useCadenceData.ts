@@ -5,12 +5,16 @@ import type {
   BootstrapState,
   ConnectIcsInput,
   ConnectOAuthInput,
+  ConnectPatInput,
   CustomHolidayInput,
+  DemandStatus,
+  ExternalCalendarEventDraft,
   HolidayScope,
   ImportMode,
   LocalAiConfig,
   LocalEventDraft,
   MonitorRect,
+  RsvpCalendarInput,
   SleepGapResolution,
   TimecardPunch,
   TimerAction,
@@ -24,6 +28,8 @@ export const CADENCE_MONTHLY_REPORT_KEY = ['cadence', 'reports', 'monthly'] as c
 export const CADENCE_HOLIDAYS_KEY = ['cadence', 'holidays'] as const;
 export const CADENCE_LOCAL_AI_CONFIG_KEY = ['cadence', 'local-ai', 'config'] as const;
 export const CADENCE_AI_SKILLS_KEY = ['cadence', 'local-ai', 'skills'] as const;
+export const CADENCE_DEMANDS_KEY = ['cadence', 'demands'] as const;
+export const CADENCE_TASKS_KEY = ['cadence', 'tasks'] as const;
 
 export function useBootstrapState() {
   const client = useCadenceClient();
@@ -430,6 +436,193 @@ export function useRebalanceDay() {
       queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
         prev ? { ...prev, blocks: result.blocks } : prev,
       );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+    },
+  });
+}
+
+export function useDemandQueue(includeDone = false, enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: [...CADENCE_DEMANDS_KEY, includeDone ? 'all' : 'active'],
+    queryFn: () => client.listDemandQueue(includeDone),
+    enabled,
+  });
+}
+
+export function useSyncDemands() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => client.syncDemands(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DEMANDS_KEY });
+    },
+  });
+}
+
+export function useDraftDemandReplies() {
+  const client = useCadenceClient();
+  return useMutation({
+    mutationFn: (demandId: string) => client.draftDemandReplies(demandId),
+  });
+}
+
+export function useSendDemandReply() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { demandId: string; text: string }) =>
+      client.sendDemandReply(input.demandId, input.text),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DEMANDS_KEY });
+    },
+  });
+}
+
+export function useUpdateDemandStatus() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { demandId: string; status: DemandStatus }) =>
+      client.updateDemandStatus(input.demandId, input.status),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DEMANDS_KEY });
+    },
+  });
+}
+
+export function useTasks(enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: CADENCE_TASKS_KEY,
+    queryFn: () => client.listTasks(),
+    enabled,
+  });
+}
+
+export function useSyncTasks() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => client.syncTasks(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_TASKS_KEY });
+    },
+  });
+}
+
+export function useAutoCorrelateTasks() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => client.autoCorrelateTasks(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_TASKS_KEY });
+    },
+  });
+}
+
+export function useLinkTaskCorrelation() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { sourceTaskId: string; targetTaskId: string }) =>
+      client.linkTaskCorrelation(input.sourceTaskId, input.targetTaskId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_TASKS_KEY });
+    },
+  });
+}
+
+export function useUnlinkTaskCorrelation() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { sourceTaskId: string; targetTaskId: string }) =>
+      client.unlinkTaskCorrelation(input.sourceTaskId, input.targetTaskId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_TASKS_KEY });
+    },
+  });
+}
+
+export function useBindTaskToBlock() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { blockId: string; taskId: string | null }) =>
+      client.bindTaskToBlock(input.blockId, input.taskId),
+    onSuccess: (blocks) => {
+      queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
+        prev ? { ...prev, blocks } : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+    },
+  });
+}
+
+export function useTriageTasksAi() {
+  const client = useCadenceClient();
+  return useMutation({
+    mutationFn: () => client.triageTasksAi(),
+  });
+}
+
+export function useConnectPatAccount() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ConnectPatInput) => client.connectPatAccount(input),
+    onSuccess: (account) => {
+      queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
+        prev ? { ...prev, accounts: [...prev.accounts, account] } : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+    },
+  });
+}
+
+export function useSetAccountWriteEnabled() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { accountId: string; enabled: boolean }) =>
+      client.setAccountWriteEnabled(input.accountId, input.enabled),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
+        prev
+          ? {
+              ...prev,
+              accounts: prev.accounts.map((acc) => (acc.id === updated.id ? updated : acc)),
+            }
+          : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+    },
+  });
+}
+
+export function useCreateExternalEvent() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (draft: ExternalCalendarEventDraft) => client.createExternalEvent(draft),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+    },
+  });
+}
+
+export function useRespondToCalendarEvent() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: RsvpCalendarInput) => client.respondToCalendarEvent(input),
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
     },

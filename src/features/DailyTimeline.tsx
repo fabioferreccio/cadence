@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { CalendarOff, Eye, EyeOff, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import { CalendarOff, Check, Eye, EyeOff, Plus, RefreshCw, Sparkles, XCircle } from 'lucide-react';
 import type {
+  Account,
   CalendarSlot,
   Locale,
   LocalAiHealth,
+  RsvpCalendarInput,
   ScheduleBlock,
   TimerAction,
   TimerSnapshot,
@@ -30,6 +32,7 @@ export interface DailyTimelineProps {
   settings: WorkdaySettings;
   blocks: ScheduleBlock[];
   calendarSlots: CalendarSlot[];
+  accounts: Account[];
   timer: TimerSnapshot;
   isSyncing: boolean;
   isTimerPending: boolean;
@@ -44,6 +47,7 @@ export interface DailyTimelineProps {
   onOpenNewEvent: () => void;
   onRebalance: () => void;
   onHideSlot: (slotId: string, hidden: boolean) => void;
+  onRsvpSlot: (input: RsvpCalendarInput) => void;
   onTimerAction: (action: TimerAction, snoozeMin?: number) => void;
 }
 
@@ -54,6 +58,7 @@ export function DailyTimeline({
   settings,
   blocks,
   calendarSlots,
+  accounts,
   timer,
   isSyncing,
   isTimerPending,
@@ -68,9 +73,12 @@ export function DailyTimeline({
   onOpenNewEvent,
   onRebalance,
   onHideSlot,
+  onRsvpSlot,
   onTimerAction,
 }: DailyTimelineProps) {
   const [filter, setFilter] = useState<TimelineFilter>('all');
+  const slotById = new Map(calendarSlots.map((slot) => [slot.id, slot]));
+  const accountById = new Map(accounts.map((acc) => [acc.id, acc]));
 
   const filteredBlocks = blocks.filter((block) => {
     if (filter === 'all') return true;
@@ -281,6 +289,9 @@ export function DailyTimeline({
             const isActive = block.id === timer.active_block_id;
             const isDone = block.status === 'completed' || block.status === 'skipped';
             const calendarSlotId = block.calendar_slot_id;
+            const calendarSlot = calendarSlotId ? slotById.get(calendarSlotId) : undefined;
+            const slotAccount = calendarSlot ? accountById.get(calendarSlot.account_id) : undefined;
+            const canNotifyOrganizer = Boolean(slotAccount?.write_enabled);
 
             return (
               <li
@@ -334,25 +345,82 @@ export function DailyTimeline({
                         {t.timeline.localTag}
                       </span>
                     ) : null}
+                    {calendarSlot && calendarSlot.rsvp_status === 'accepted' ? (
+                      <span
+                        data-testid={`rsvp-accepted-${calendarSlot.id}`}
+                        className="rounded-full border px-1.5 py-0.5 text-[10px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--emerald-soft)',
+                          borderColor: 'var(--emerald-border)',
+                          color: 'var(--emerald-text)',
+                        }}
+                      >
+                        {t.timeline.rsvpAcceptedTag}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
                   {calendarSlotId ? (
-                    <button
-                      type="button"
-                      onClick={() => onHideSlot(calendarSlotId, true)}
-                      aria-label={`${t.timeline.hideLocally} ${block.title}`}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium"
-                      style={{
-                        backgroundColor: 'var(--surface-2)',
-                        borderColor: 'var(--border)',
-                        color: 'var(--text)',
-                      }}
-                    >
-                      <EyeOff size={12} aria-hidden="true" />
-                      {t.timeline.hideLocally}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onRsvpSlot({
+                            slot_id: calendarSlotId,
+                            rsvp: 'accepted',
+                            notify_organizer: canNotifyOrganizer,
+                          })
+                        }
+                        aria-label={`${t.timeline.rsvpGoing} ${block.title}`}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--emerald-soft)',
+                          borderColor: 'var(--emerald-border)',
+                          color: 'var(--emerald-text)',
+                        }}
+                      >
+                        <Check size={12} aria-hidden="true" />
+                        {t.timeline.rsvpGoing}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onHideSlot(calendarSlotId, true)}
+                        aria-label={`${t.timeline.hideLocally} ${block.title}`}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--surface-2)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        <EyeOff size={12} aria-hidden="true" />
+                        {t.timeline.hideLocally}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canNotifyOrganizer}
+                        title={canNotifyOrganizer ? undefined : t.timeline.rsvpWriteDisabledHint}
+                        onClick={() =>
+                          onRsvpSlot({
+                            slot_id: calendarSlotId,
+                            rsvp: 'declined',
+                            notify_organizer: true,
+                          })
+                        }
+                        aria-label={`${t.timeline.rsvpDeclineNotify} ${block.title}`}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
+                        style={{
+                          backgroundColor: 'var(--danger-soft)',
+                          borderColor: 'var(--danger-border)',
+                          color: 'var(--danger-text)',
+                        }}
+                      >
+                        <XCircle size={12} aria-hidden="true" />
+                        {t.timeline.rsvpDeclineNotify}
+                      </button>
+                    </>
                   ) : null}
                 </div>
               </li>

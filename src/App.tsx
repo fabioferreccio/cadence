@@ -5,6 +5,7 @@ import { CalmBreakCard } from './components/CalmBreakCard';
 import { HeaderBar } from './components/HeaderBar';
 import { ConnectionsCard } from './features/ConnectionsCard';
 import { DailyTimeline, type RebalanceNotice } from './features/DailyTimeline';
+import { DemandHubPanel } from './features/DemandHubPanel';
 import { FloatingMiniWidget } from './features/FloatingMiniWidget';
 import { HealthCard } from './features/HealthCard';
 import { IntegrationsModal, type IntegrationsTab } from './features/modals/IntegrationsModal';
@@ -22,6 +23,8 @@ import {
   useCompleteOnboarding,
   useConnectIcsAccount,
   useConnectOAuthAccount,
+  useConnectPatAccount,
+  useCreateExternalEvent,
   useCreateLocalEvent,
   useDisconnectAccount,
   useHideCalendarSlot,
@@ -29,7 +32,9 @@ import {
   usePunchTimecard,
   useRebalanceDay,
   useResolveSleepGap,
+  useRespondToCalendarEvent,
   useSaveSettings,
+  useSetAccountWriteEnabled,
   useSetManualDnd,
   useSetMiniWidgetVisibility,
   useSyncCalendars,
@@ -62,11 +67,15 @@ function CadenceShell() {
   const logWellness = useLogWellness();
   const timerAction = useTimerAction();
   const createLocalEvent = useCreateLocalEvent();
+  const createExternalEvent = useCreateExternalEvent();
   const hideCalendarSlot = useHideCalendarSlot();
+  const respondToCalendarEvent = useRespondToCalendarEvent();
   const setManualDnd = useSetManualDnd();
   const syncCalendars = useSyncCalendars();
   const connectIcs = useConnectIcsAccount();
   const connectOAuth = useConnectOAuthAccount();
+  const connectPat = useConnectPatAccount();
+  const setAccountWriteEnabled = useSetAccountWriteEnabled();
   const disconnectAccount = useDisconnectAccount();
   const resolveSleepGap = useResolveSleepGap();
   const setMiniWidgetVisibility = useSetMiniWidgetVisibility();
@@ -87,6 +96,7 @@ function CadenceShell() {
   const [reconnectAccount, setReconnectAccount] = useState<Account | null>(null);
   const [windDownOpen, setWindDownOpen] = useState(false);
   const [showMiniWidgetPreview, setShowMiniWidgetPreview] = useState(false);
+  const [showDemandHub, setShowDemandHub] = useState(true);
   const [toastOpen, setToastOpen] = useState(false);
   const [calmBreakOpen, setCalmBreakOpen] = useState(false);
   const [rebalanceNotice, setRebalanceNotice] = useState<RebalanceNotice | null>(null);
@@ -245,10 +255,12 @@ function CadenceShell() {
         resolvedTheme={resolvedTheme}
         dnd={state.dnd}
         showMiniWidgetPreview={showMiniWidgetPreview}
+        showDemandHub={showDemandHub}
         t={t}
         onLocaleChange={handleLocaleChange}
         onToggleDnd={handleToggleDnd}
         onToggleTheme={handleToggleTheme}
+        onToggleDemandHub={() => setShowDemandHub((prev) => !prev)}
         onOpenReports={() => setReportsOpen(true)}
         onOpenSettings={() => handleOpenSettings('workday')}
         onOpenIntegrations={() => handleOpenIntegrations('calendars', null)}
@@ -258,7 +270,13 @@ function CadenceShell() {
         onPreviewCalmBreak={handlePreviewCalmBreak}
       />
 
-      <div className="mx-auto grid w-full max-w-[1360px] flex-1 grid-cols-1 gap-5 p-4 lg:grid-cols-[296px_minmax(0,1fr)] lg:p-6">
+      <div
+        className={`mx-auto grid w-full flex-1 grid-cols-1 gap-5 p-4 lg:p-6 ${
+          showDemandHub
+            ? 'max-w-[1600px] lg:grid-cols-[270px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)_340px]'
+            : 'max-w-[1360px] lg:grid-cols-[296px_minmax(0,1fr)]'
+        }`}
+      >
         <aside className="flex flex-col gap-5" aria-label="Workday summary rail">
           <TimecardCard
             session={state.session}
@@ -287,6 +305,7 @@ function CadenceShell() {
             t={t}
             onManage={() => handleOpenIntegrations('calendars', null)}
             onOpenLocalAi={() => handleOpenIntegrations('ai', null)}
+            onOpenDevMessaging={() => handleOpenIntegrations('dev', null)}
             onReconnect={(account) => handleOpenIntegrations('calendars', account)}
           />
         </aside>
@@ -297,6 +316,7 @@ function CadenceShell() {
             settings={state.settings}
             blocks={state.blocks}
             calendarSlots={state.calendar_slots}
+            accounts={state.accounts}
             timer={state.timer}
             isSyncing={isSyncing}
             isTimerPending={timerAction.isPending}
@@ -311,9 +331,19 @@ function CadenceShell() {
             onOpenNewEvent={() => setNewEventOpen(true)}
             onRebalance={handleRebalance}
             onHideSlot={(slotId, hidden) => hideCalendarSlot.mutate({ slotId, hidden })}
+            onRsvpSlot={(input) => respondToCalendarEvent.mutate(input)}
             onTimerAction={(action, snoozeMin) => timerAction.mutate({ action, snoozeMin })}
           />
         </main>
+
+        {showDemandHub ? (
+          <DemandHubPanel
+            blocks={state.blocks}
+            timer={state.timer}
+            t={t}
+            onCollapse={() => setShowDemandHub(false)}
+          />
+        ) : null}
       </div>
 
       {showMiniWidgetPreview ? (
@@ -402,10 +432,16 @@ function CadenceShell() {
         open={newEventOpen}
         workdayDate={state.workday_date}
         defaultStartTime={state.settings.coffee_time}
-        isPending={createLocalEvent.isPending}
+        accounts={state.accounts}
+        isPending={createLocalEvent.isPending || createExternalEvent.isPending}
         t={t}
         onCreate={(draft) => {
           createLocalEvent.mutate(draft, {
+            onSuccess: () => setNewEventOpen(false),
+          });
+        }}
+        onCreateExternal={(draft) => {
+          createExternalEvent.mutate(draft, {
             onSuccess: () => setNewEventOpen(false),
           });
         }}
@@ -418,11 +454,21 @@ function CadenceShell() {
         accounts={state.accounts}
         reconnectAccount={reconnectAccount}
         localAiHealth={state.local_ai_health}
-        isPending={connectIcs.isPending || connectOAuth.isPending || disconnectAccount.isPending}
+        isPending={
+          connectIcs.isPending ||
+          connectOAuth.isPending ||
+          connectPat.isPending ||
+          setAccountWriteEnabled.isPending ||
+          disconnectAccount.isPending
+        }
         isSyncing={isSyncing}
         t={t}
         onConnectIcs={(input) => connectIcs.mutate(input)}
         onConnectOAuth={(input) => connectOAuth.mutate(input)}
+        onConnectPat={(input) => connectPat.mutate(input)}
+        onSetWriteEnabled={(accountId, enabled) =>
+          setAccountWriteEnabled.mutate({ accountId, enabled })
+        }
         onDisconnect={(accountId) => disconnectAccount.mutate(accountId)}
         onSyncAll={() => syncCalendars.mutate()}
         onClose={() => {
