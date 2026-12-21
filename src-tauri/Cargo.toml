@@ -1,6 +1,6 @@
 [package]
 name = "cadence"
-version = "0.1.0"
+version = "0.2.0-beta.1"
 description = "Local-first cross-platform workday companion with Pomodoro, wellness breaks, timecard, and read-only calendars."
 authors = ["Ferreccio"]
 edition = "2021"
@@ -27,7 +27,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 keyring = "3"
 sha2 = "0.10"
