@@ -3,6 +3,28 @@
 All notable changes to **Cadence** (`com.ferreccio.cadence`) are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0] - 2026-12-21
+
+### Breaking Changes
+- None.
+
+### Features
+- Daily & Monthly local SQLite reports (`ReportsModal`) with Day-0 empty state, 4 KPI cards, segmented time-distribution bar, holiday `0m target` rows, formula-safe RFC 4180 CSV export, and Markdown clipboard export.
+- Sanitized versioned JSON Backup & Restore (`schema_version: "1.0"`) with `Merge` / `Replace` modes, `#[serde(deny_unknown_fields)]` (including `WorkdaySettings`), recursive rejection of 8 forbidden secret keys, incompatible major-version guard, and atomic SQLite transactions.
+- Automatic public holiday sync via **BrasilAPI** (`BR`) and **Nager.Date** (international) with offline SQLite cache, municipal/state/custom CRUD, and automatic Tier 2/3 alert suppression on holidays.
+- Full 4-locale i18n (`pt-BR`, `en`, `es`, `it`) with first-run OS locale auto-detection decoupled from `country_code`.
+- Loopback-only Local AI router (`Ollama` / `OpenAI-compatible`) with hard `3s` timeout, `<untrusted_input>` sandboxing/escaping, validation against busy/manual/non-planned blocks, silent deterministic fallback, split-pane Skill Editor, and 4 built-in `/skill-creator`-compliant skills (`rebalancer`, `slack-drafter`, `task-triager`, `meeting-prep`) passing mandatory 3-case eval suites.
+- Migration `003_v020_local_ai_settings.sql` with pre-migration `.bak.2` backup, `workdays_csv` validation, and 16 new typed IPC commands (33 total).
+
+### Fixes
+- Fixed `rebalance_day` reflow so AI-shifted anchors do not overlap manual/non-planned blocks, are not duplicated by `place_anchor`, and are cleanly replaced on schedule rebuilds.
+- Aligned canonical 8-key forbidden secret list across Rust (`backup.rs`), React (`SettingsModal.tsx`), and recursive in-memory mock (`cadenceClient.ts`).
+- Added holiday alert-suppression parity to in-memory mock `recomputeDnd()`.
+
+### Performance
+- Trimmed `tokio` features (`full` → minimal required set) in `src-tauri/Cargo.toml`.
+- Added `swatinem/rust-cache@v2` across `verify` and 3-OS `build-and-release` jobs plus selective `workflow_dispatch` OS filter in `.github/workflows/release.yml` to reduce GitHub Actions free-tier minutes.
+
 ## [0.2.0-beta.1] - 2026-12-21
 
 ### Breaking Changes

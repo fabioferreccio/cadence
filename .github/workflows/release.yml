@@ -4,6 +4,18 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Target OS to build (saves free-tier minutes when testing one OS)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - windows
+          - linux
+          - macos
 
 permissions:
   contents: write
@@ -30,6 +42,13 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Cache Rust Dependencies & Build Artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          cache-on-failure: true
+          shared-key: verify-linux
+
       - run: pnpm install --frozen-lockfile
       - name: Verify Version Parity
         run: node scripts/bump-version.mjs --check
@@ -50,16 +69,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-latest
+          - key: windows
+            platform: windows-latest
             args: ''
             artifact_name: cadence-windows
-          - platform: macos-latest
+          - key: macos
+            platform: macos-latest
             args: '--target universal-apple-darwin'
             artifact_name: cadence-macos
-          - platform: ubuntu-22.04
+          - key: linux
+            platform: ubuntu-22.04
             args: ''
             artifact_name: cadence-linux
 
+    if: >-
+      github.event_name == 'push' ||
+      github.event.inputs.platform == 'all' ||
+      github.event.inputs.platform == matrix.key
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -96,6 +122,13 @@ jobs:
         if: matrix.platform == 'macos-latest'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
+      - name: Cache Rust Dependencies & Build Artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          cache-on-failure: true
+          shared-key: release-${{ matrix.key }}
+
       - run: pnpm install --frozen-lockfile
 
       - name: Build & Publish Tauri Installers
@@ -112,6 +145,7 @@ jobs:
 
   checksums:
     needs: build-and-release
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
