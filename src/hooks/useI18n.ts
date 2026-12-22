@@ -502,6 +502,49 @@ export interface Translations {
       openExternal: string;
     };
   };
+  adjustTimecard: {
+    button: string;
+    title: string;
+    description: string;
+    dateLabel: string;
+    clockIn: string;
+    lunchOut: string;
+    lunchIn: string;
+    clockOut: string;
+    reasonLabel: string;
+    reasonPlaceholder: string;
+    adjustedBadge: string;
+    save: string;
+    cancel: string;
+    validationError: string;
+  };
+  timeOff: {
+    sectionTitle: string;
+    subtitle: string;
+    kindLabel: string;
+    vacation: string;
+    dayOff: string;
+    startDate: string;
+    endDate: string;
+    labelLabel: string;
+    labelPlaceholder: string;
+    addBtn: string;
+    deleteBtn: string;
+    empty: string;
+    addedMsg: string;
+    deletedMsg: string;
+    errorMsg: string;
+  };
+  updates: {
+    sectionTitle: string;
+    available: string;
+    downloadRelease: string;
+    checkForUpdates: string;
+    checking: string;
+    upToDate: string;
+    unavailable: string;
+    dismiss: string;
+  };
   common: {
     loading: string;
     errorTitle: string;
@@ -1051,6 +1094,49 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         openExternal: 'Open in browser',
       },
     },
+    adjustTimecard: {
+      button: 'Adjust',
+      title: 'Adjust Punches',
+      description: 'Manually correct or retroactively record workday punches.',
+      dateLabel: 'Workday Date',
+      clockIn: 'Clock In',
+      lunchOut: 'Lunch Out',
+      lunchIn: 'Lunch In',
+      clockOut: 'Clock Out',
+      reasonLabel: 'Reason (optional)',
+      reasonPlaceholder: 'e.g. Forgot to clock in after morning standup',
+      adjustedBadge: 'Adjusted',
+      save: 'Save Adjustment',
+      cancel: 'Cancel',
+      validationError: 'Unable to save adjustment. Check dates and chronological order.',
+    },
+    timeOff: {
+      sectionTitle: 'Time Off (Vacation & Day Off)',
+      subtitle: '0m target & alerts suppressed on scheduled vacation and day-off dates.',
+      kindLabel: 'Kind',
+      vacation: 'Vacation',
+      dayOff: 'Day Off',
+      startDate: 'Start Date',
+      endDate: 'End Date',
+      labelLabel: 'Label',
+      labelPlaceholder: 'e.g. Summer Vacation',
+      addBtn: 'Add Time Off',
+      deleteBtn: 'Delete',
+      empty: 'No vacation or day-off entries scheduled.',
+      addedMsg: 'Time off saved.',
+      deletedMsg: 'Time off removed.',
+      errorMsg: 'Unable to update time off.',
+    },
+    updates: {
+      sectionTitle: 'Application Updates',
+      available: 'Update available',
+      downloadRelease: 'Download Release',
+      checkForUpdates: 'Check for updates',
+      checking: 'Checking…',
+      upToDate: 'You are up to date',
+      unavailable: 'Update check unavailable',
+      dismiss: 'Dismiss',
+    },
     common: {
       loading: 'Loading Cadence…',
       errorTitle: 'Unable to load Cadence state',
@@ -1598,6 +1684,49 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         openExternal: 'Abrir no navegador',
       },
     },
+    adjustTimecard: {
+      button: 'Ajustar',
+      title: 'Ajustar Batidas',
+      description: 'Corrija manualmente ou registre batidas retroativas da jornada.',
+      dateLabel: 'Data da Jornada',
+      clockIn: 'Entrada',
+      lunchOut: 'Saída Almoço',
+      lunchIn: 'Volta Almoço',
+      clockOut: 'Saída',
+      reasonLabel: 'Motivo (opcional)',
+      reasonPlaceholder: 'ex.: Esqueci de bater o ponto após a daily',
+      adjustedBadge: 'Ajustado',
+      save: 'Salvar Ajuste',
+      cancel: 'Cancelar',
+      validationError: 'Não foi possível salvar o ajuste. Verifique a data e a ordem cronológica.',
+    },
+    timeOff: {
+      sectionTitle: 'Ausências (Férias e Folgas)',
+      subtitle: 'Meta de 0m e alertas suprimidos nas datas de férias e folgas.',
+      kindLabel: 'Tipo',
+      vacation: 'Férias',
+      dayOff: 'Folga',
+      startDate: 'Data Inicial',
+      endDate: 'Data Final',
+      labelLabel: 'Descrição',
+      labelPlaceholder: 'ex.: Férias de Julho',
+      addBtn: 'Adicionar Ausência',
+      deleteBtn: 'Remover',
+      empty: 'Nenhuma férias ou folga agendada.',
+      addedMsg: 'Ausência salva.',
+      deletedMsg: 'Ausência removida.',
+      errorMsg: 'Não foi possível atualizar ausências.',
+    },
+    updates: {
+      sectionTitle: 'Atualizações do Aplicativo',
+      available: 'Atualização disponível',
+      downloadRelease: 'Baixar Release',
+      checkForUpdates: 'Verificar atualizações',
+      checking: 'Verificando…',
+      upToDate: 'Você está atualizado',
+      unavailable: 'Verificação indisponível',
+      dismiss: 'Dispensar',
+    },
     common: {
       loading: 'Carregando Cadence…',
       errorTitle: 'Não foi possível carregar o Cadence',
@@ -2144,6 +2273,49 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         openExternal: 'Abrir en el navegador',
       },
     },
+    adjustTimecard: {
+      button: 'Ajustar',
+      title: 'Ajustar Fichajes',
+      description: 'Corrige manualmente o registra fichajes retroactivos de la jornada.',
+      dateLabel: 'Fecha de Jornada',
+      clockIn: 'Entrada',
+      lunchOut: 'Salida Almuerzo',
+      lunchIn: 'Regreso Almuerzo',
+      clockOut: 'Salida',
+      reasonLabel: 'Motivo (opcional)',
+      reasonPlaceholder: 'ej.: Olvidé fichar tras la reunión diaria',
+      adjustedBadge: 'Ajustado',
+      save: 'Guardar Ajuste',
+      cancel: 'Cancelar',
+      validationError: 'No se pudo guardar el ajuste. Revisa la fecha y el orden cronológico.',
+    },
+    timeOff: {
+      sectionTitle: 'Ausencias (Vacaciones y Día Libre)',
+      subtitle: 'Meta de 0m y alertas suprimidas en vacaciones y días libres.',
+      kindLabel: 'Tipo',
+      vacation: 'Vacaciones',
+      dayOff: 'Día Libre',
+      startDate: 'Fecha Inicio',
+      endDate: 'Fecha Fin',
+      labelLabel: 'Etiqueta',
+      labelPlaceholder: 'ej.: Vacaciones de Verano',
+      addBtn: 'Añadir Ausencia',
+      deleteBtn: 'Eliminar',
+      empty: 'No hay vacaciones ni días libres programados.',
+      addedMsg: 'Ausencia guardada.',
+      deletedMsg: 'Ausencia eliminada.',
+      errorMsg: 'No se pudo actualizar la ausencia.',
+    },
+    updates: {
+      sectionTitle: 'Actualizaciones de la Aplicación',
+      available: 'Actualización disponible',
+      downloadRelease: 'Descargar Release',
+      checkForUpdates: 'Buscar actualizaciones',
+      checking: 'Buscando…',
+      upToDate: 'Estás al día',
+      unavailable: 'Comprobación no disponible',
+      dismiss: 'Descartar',
+    },
     common: {
       loading: 'Cargando Cadence…',
       errorTitle: 'No se pudo cargar Cadence',
@@ -2689,6 +2861,49 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         emptyBody: 'Prova un altro filtro o sincronizza i tuoi account.',
         openExternal: 'Apri nel browser',
       },
+    },
+    adjustTimecard: {
+      button: 'Modifica',
+      title: 'Modifica Timbrature',
+      description: 'Correggi manualmente o registra timbrature retroattive della giornata.',
+      dateLabel: 'Data Lavorativa',
+      clockIn: 'Entrata',
+      lunchOut: 'Uscita Pranzo',
+      lunchIn: 'Rientro Pranzo',
+      clockOut: 'Uscita',
+      reasonLabel: 'Motivo (opzionale)',
+      reasonPlaceholder: 'es.: Dimenticato di timbrare dopo lo standup',
+      adjustedBadge: 'Modificato',
+      save: 'Salva Modifica',
+      cancel: 'Annulla',
+      validationError: 'Impossibile salvare la modifica. Controlla data e ordine cronologico.',
+    },
+    timeOff: {
+      sectionTitle: 'Assenze (Ferie e Giorno Libero)',
+      subtitle: 'Obiettivo 0m e avvisi soppressi durante ferie e giorni liberi.',
+      kindLabel: 'Tipo',
+      vacation: 'Ferie',
+      dayOff: 'Giorno Libero',
+      startDate: 'Data Inizio',
+      endDate: 'Data Fine',
+      labelLabel: 'Etichetta',
+      labelPlaceholder: 'es.: Ferie Estive',
+      addBtn: 'Aggiungi Assenza',
+      deleteBtn: 'Elimina',
+      empty: 'Nessuna feria o giorno libero programmato.',
+      addedMsg: 'Assenza salvata.',
+      deletedMsg: 'Assenza eliminata.',
+      errorMsg: 'Impossibile aggiornare le assenze.',
+    },
+    updates: {
+      sectionTitle: 'Aggiornamenti Applicazione',
+      available: 'Aggiornamento disponibile',
+      downloadRelease: 'Scarica Release',
+      checkForUpdates: 'Controlla aggiornamenti',
+      checking: 'Controllo…',
+      upToDate: 'Sei aggiornato',
+      unavailable: 'Controllo non disponibile',
+      dismiss: 'Chiudi',
     },
     common: {
       loading: 'Caricamento Cadence…',

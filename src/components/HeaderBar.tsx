@@ -4,14 +4,17 @@ import {
   Bell,
   BellOff,
   Calendar,
+  ExternalLink,
   Moon,
   PanelRight,
   PictureInPicture2,
   Settings,
+  Sparkles,
   Sun,
   Sunset,
+  X,
 } from 'lucide-react';
-import type { DndState, Locale, RuntimeMetrics } from '../api/cadenceClient';
+import type { DndState, Locale, RuntimeMetrics, UpdateCheckResult } from '../api/cadenceClient';
 import type { Translations } from '../hooks/useI18n';
 import { CadenceLogo } from './CadenceLogo';
 
@@ -22,6 +25,8 @@ export interface HeaderBarProps {
   dnd: DndState;
   showMiniWidgetPreview: boolean;
   showDemandHub: boolean;
+  updateInfo?: UpdateCheckResult | null;
+  updateDismissed?: boolean;
   t: Translations;
   onLocaleChange: (locale: Locale) => void;
   onToggleDnd: () => void;
@@ -34,6 +39,7 @@ export interface HeaderBarProps {
   onToggleMiniWidgetPreview: () => void;
   onPreviewToast: () => void;
   onPreviewCalmBreak: () => void;
+  onDismissUpdate?: () => void;
 }
 
 const LOCALE_OPTIONS: Array<{ value: Locale; label: string }> = [
@@ -50,6 +56,8 @@ export function HeaderBar({
   dnd,
   showMiniWidgetPreview,
   showDemandHub,
+  updateInfo,
+  updateDismissed = false,
   t,
   onLocaleChange,
   onToggleDnd,
@@ -62,14 +70,75 @@ export function HeaderBar({
   onToggleMiniWidgetPreview,
   onPreviewToast,
   onPreviewCalmBreak,
+  onDismissUpdate,
 }: HeaderBarProps) {
   const versionBadge = `v${metrics.app_version} · ${metrics.release_channel.toUpperCase()}`;
+  const showUpdateBanner = Boolean(
+    updateInfo && updateInfo.update_available && updateInfo.latest_version && !updateDismissed,
+  );
+  const truncatedNotes = updateInfo?.release_notes
+    ? updateInfo.release_notes.length > 100
+      ? `${updateInfo.release_notes.slice(0, 100).trimEnd()}…`
+      : updateInfo.release_notes
+    : null;
 
   return (
-    <header
-      className="cadence-surface sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-x-0 border-t-0 px-4 py-2.5 backdrop-blur-md"
-      style={{ borderRadius: 0 }}
-    >
+    <div className="sticky top-0 z-20 flex flex-col">
+      {showUpdateBanner && updateInfo ? (
+        <div
+          role="status"
+          data-testid="update-available-banner"
+          className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-1.5 text-xs"
+          style={{
+            backgroundColor: 'var(--emerald-soft)',
+            borderColor: 'var(--emerald-border)',
+            color: 'var(--emerald-text)',
+          }}
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Sparkles size={13} className="shrink-0" aria-hidden="true" />
+            <span className="font-semibold">
+              {t.updates.available}: v{updateInfo.latest_version}
+            </span>
+            {truncatedNotes ? (
+              <span className="truncate text-[11px] opacity-90">{truncatedNotes}</span>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {updateInfo.release_url ? (
+              <a
+                href={updateInfo.release_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--surface-solid)',
+                  borderColor: 'var(--emerald-border)',
+                  color: 'var(--emerald-text)',
+                }}
+              >
+                {t.updates.downloadRelease}
+                <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            ) : null}
+            {onDismissUpdate ? (
+              <button
+                type="button"
+                aria-label={t.updates.dismiss}
+                onClick={onDismissUpdate}
+                className="inline-flex cursor-pointer items-center rounded-md p-0.5 transition hover:opacity-80"
+                style={{ color: 'var(--emerald-text)' }}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      <header
+        className="cadence-surface flex flex-wrap items-center justify-between gap-3 border-x-0 border-t-0 px-4 py-2.5 backdrop-blur-md"
+        style={{ borderRadius: 0 }}
+      >
       <div className="flex items-center gap-2.5">
         <CadenceLogo size={26} />
         <div className="flex flex-wrap items-center gap-2">
@@ -314,6 +383,7 @@ export function HeaderBar({
           </span>
         </button>
       </nav>
-    </header>
+      </header>
+    </div>
   );
 }

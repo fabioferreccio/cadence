@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AdjustTimecardInput,
   AiAgentSkill,
   BackupScope,
   BootstrapState,
@@ -15,6 +16,7 @@ import type {
   LocalEventDraft,
   MonitorRect,
   RsvpCalendarInput,
+  SaveTimeOffInput,
   SleepGapResolution,
   TimecardPunch,
   TimerAction,
@@ -30,6 +32,8 @@ export const CADENCE_LOCAL_AI_CONFIG_KEY = ['cadence', 'local-ai', 'config'] as 
 export const CADENCE_AI_SKILLS_KEY = ['cadence', 'local-ai', 'skills'] as const;
 export const CADENCE_DEMANDS_KEY = ['cadence', 'demands'] as const;
 export const CADENCE_TASKS_KEY = ['cadence', 'tasks'] as const;
+export const CADENCE_TIME_OFF_KEY = ['cadence', 'time-off'] as const;
+export const CADENCE_UPDATE_CHECK_KEY = ['cadence', 'update-check'] as const;
 
 export function useBootstrapState() {
   const client = useCadenceClient();
@@ -644,5 +648,69 @@ export function useRespondToCalendarEvent() {
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
     },
+  });
+}
+
+export function useAdjustTimecard() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AdjustTimecardInput) => client.adjustTimecard(input),
+    onSuccess: (session) => {
+      queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
+        prev && prev.workday_date === session.workday_date ? { ...prev, session } : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
+  });
+}
+
+export function useTimeOffList(enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: CADENCE_TIME_OFF_KEY,
+    queryFn: () => client.listTimeOff(),
+    enabled,
+  });
+}
+
+export function useSaveTimeOff() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveTimeOffInput) => client.saveTimeOff(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_TIME_OFF_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
+  });
+}
+
+export function useDeleteTimeOff() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => client.deleteTimeOff(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_TIME_OFF_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
+  });
+}
+
+export function useCheckForUpdates(enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: CADENCE_UPDATE_CHECK_KEY,
+    queryFn: () => client.checkForUpdates(),
+    enabled,
+    retry: false,
+    staleTime: 1000 * 60 * 60,
   });
 }

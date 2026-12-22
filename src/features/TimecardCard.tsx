@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react';
 import type { Locale, TimecardPunch, WorkdaySession } from '../api/cadenceClient';
 import {
   formatMinutesHm,
@@ -13,6 +14,7 @@ export interface TimecardCardProps {
   isPending: boolean;
   t: Translations;
   onPunch: (punch: TimecardPunch) => void;
+  onOpenAdjust?: () => void;
 }
 
 export function TimecardCard({
@@ -22,6 +24,7 @@ export function TimecardCard({
   isPending,
   t,
   onPunch,
+  onOpenAdjust,
 }: TimecardCardProps) {
   const statusStyles = {
     not_started: {
@@ -86,17 +89,33 @@ export function TimecardCard({
         >
           {t.timecard.title}
         </h2>
-        <span
-          data-testid="timecard-status-badge"
-          className="rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase"
-          style={{
-            color: statusStyles.color,
-            backgroundColor: statusStyles.bg,
-            border: `1px solid ${statusStyles.border}`,
-          }}
-        >
-          {t.timecard.statuses[session.status]}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {session.adjustment_reason ? (
+            <span
+              data-testid="timecard-adjusted-badge"
+              title={session.adjustment_reason}
+              className="rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide"
+              style={{
+                color: 'var(--focus-text)',
+                backgroundColor: 'var(--focus-soft)',
+                border: '1px solid var(--focus-border)',
+              }}
+            >
+              {t.adjustTimecard.adjustedBadge}
+            </span>
+          ) : null}
+          <span
+            data-testid="timecard-status-badge"
+            className="rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase"
+            style={{
+              color: statusStyles.color,
+              backgroundColor: statusStyles.bg,
+              border: `1px solid ${statusStyles.border}`,
+            }}
+          >
+            {t.timecard.statuses[session.status]}
+          </span>
+        </div>
       </div>
 
       <div className="cadence-surface flex flex-col gap-3 rounded-2xl p-3.5">
@@ -261,6 +280,23 @@ export function TimecardCard({
             </button>
           ) : null}
         </div>
+
+        {onOpenAdjust ? (
+          <button
+            type="button"
+            data-testid="timecard-adjust-btn"
+            onClick={onOpenAdjust}
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--surface-2)',
+              borderColor: 'var(--border)',
+              color: 'var(--muted)',
+            }}
+          >
+            <Pencil size={11} aria-hidden="true" />
+            {t.adjustTimecard.button}
+          </button>
+        ) : null}
       </div>
     </section>
   );

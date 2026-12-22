@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
-import { CalendarOff, Copy, Download, X } from 'lucide-react';
+import { CalendarOff, Copy, Download, Pencil, X } from 'lucide-react';
 import { triggerBlobDownload } from '../../components/downloadHelper';
+import { AdjustTimecardModal } from './AdjustTimecardModal';
 import {
   useDailyReport,
   useExportReport,
@@ -53,6 +54,7 @@ export function ReportsModal({
   const [selectedDate, setSelectedDate] = useState(workdayDate);
   const [selectedMonth, setSelectedMonth] = useState(workdayDate.slice(0, 7));
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; message: string } | null>(null);
+  const [adjustOpen, setAdjustOpen] = useState(false);
 
   const wasOpenRef = useRef(false);
 
@@ -212,22 +214,38 @@ export function ReportsModal({
             <div className="min-h-0 flex-1 overflow-y-auto pr-1">
               <Tabs.Content value="daily" className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div className="flex flex-col gap-1">
-                    <label
-                      htmlFor="rep-daily-date"
-                      className="text-[11px] font-semibold"
-                      style={{ color: 'var(--muted)' }}
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="rep-daily-date"
+                        className="text-[11px] font-semibold"
+                        style={{ color: 'var(--muted)' }}
+                      >
+                        {t.reports.selectDate}
+                      </label>
+                      <input
+                        id="rep-daily-date"
+                        type="date"
+                        value={selectedDate}
+                        onChange={(e) => setSelectedDate(e.target.value)}
+                        className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
+                        style={inputStyle}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="reports-adjust-btn"
+                      onClick={() => setAdjustOpen(true)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium"
+                      style={{
+                        backgroundColor: 'var(--surface-2)',
+                        borderColor: 'var(--border-strong)',
+                        color: 'var(--text)',
+                      }}
                     >
-                      {t.reports.selectDate}
-                    </label>
-                    <input
-                      id="rep-daily-date"
-                      type="date"
-                      value={selectedDate}
-                      onChange={(e) => setSelectedDate(e.target.value)}
-                      className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
-                      style={inputStyle}
-                    />
+                      <Pencil size={12} aria-hidden="true" />
+                      {t.adjustTimecard.button}
+                    </button>
                   </div>
                   {daily ? (
                     <div className="text-right text-xs tabular-nums" style={{ color: 'var(--muted)' }}>
@@ -737,6 +755,13 @@ export function ReportsModal({
           </div>
         </Dialog.Content>
       </Dialog.Portal>
+      <AdjustTimecardModal
+        open={adjustOpen}
+        initialDate={selectedDate}
+        maxDate={workdayDate}
+        t={t}
+        onClose={() => setAdjustOpen(false)}
+      />
     </Dialog.Root>
   );
 }

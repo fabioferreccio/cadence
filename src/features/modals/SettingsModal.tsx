@@ -2,7 +2,17 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Switch from '@radix-ui/react-switch';
 import * as Tabs from '@radix-ui/react-tabs';
-import { CalendarPlus, Download, RefreshCw, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
+import {
+  CalendarPlus,
+  Download,
+  ExternalLink,
+  Palmtree,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { z } from 'zod';
 import type {
   BackupScope,
@@ -10,16 +20,21 @@ import type {
   ImportMode,
   Locale,
   ThemeMode,
+  TimeOffKind,
   WorkdaySettings,
 } from '../../api/cadenceClient';
 import { triggerBlobDownload } from '../../components/downloadHelper';
 import {
   useAddCustomHoliday,
+  useCheckForUpdates,
   useDeleteHoliday,
+  useDeleteTimeOff,
   useExportBackup,
   useHolidays,
   useImportBackup,
+  useSaveTimeOff,
   useSyncHolidays,
+  useTimeOffList,
 } from '../../hooks/useCadenceData';
 import type { Translations } from '../../hooks/useI18n';
 
@@ -218,6 +233,16 @@ export function SettingsModal({
     message: string;
   } | null>(null);
 
+  // Time Off state
+  const [timeOffKind, setTimeOffKind] = useState<TimeOffKind>('vacation');
+  const [timeOffStart, setTimeOffStart] = useState(workdayDate);
+  const [timeOffEnd, setTimeOffEnd] = useState(workdayDate);
+  const [timeOffLabel, setTimeOffLabel] = useState('');
+  const [timeOffFeedback, setTimeOffFeedback] = useState<{
+    kind: 'ok' | 'error';
+    message: string;
+  } | null>(null);
+
   // Backup state
   const [importMode, setImportMode] = useState<ImportMode>('merge');
   const [backupFeedback, setBackupFeedback] = useState<{
@@ -230,9 +255,13 @@ export function SettingsModal({
     settings.country_code,
     open && activeTab === 'holidays',
   );
+  const timeOffQuery = useTimeOffList(open && activeTab === 'holidays');
+  const updateCheckQuery = useCheckForUpdates(false);
   const syncHolidaysMutation = useSyncHolidays();
   const addHolidayMutation = useAddCustomHoliday();
   const deleteHolidayMutation = useDeleteHoliday();
+  const saveTimeOffMutation = useSaveTimeOff();
+  const deleteTimeOffMutation = useDeleteTimeOff();
   const exportBackupMutation = useExportBackup();
   const importBackupMutation = useImportBackup();
 
@@ -245,6 +274,10 @@ export function SettingsModal({
       setActiveTab(initialTab);
       setHolidayDate(workdayDate);
       setHolidayFeedback(null);
+      setTimeOffStart(workdayDate);
+      setTimeOffEnd(workdayDate);
+      setTimeOffLabel('');
+      setTimeOffFeedback(null);
       setBackupFeedback(null);
     }
     wasOpenRef.current = open;
@@ -322,6 +355,53 @@ export function SettingsModal({
       setHolidayFeedback({
         kind: 'error',
         message: err instanceof Error ? err.message : t.settings.holidays.errorMsg,
+      });
+    }
+  };
+
+  const handleTimeOffKindChange = (nextKind: TimeOffKind) => {
+    setTimeOffKind(nextKind);
+    if (nextKind === 'day_off') {
+      setTimeOffEnd(timeOffStart);
+    }
+  };
+
+  const handleTimeOffStartChange = (nextStart: string) => {
+    setTimeOffStart(nextStart);
+    if (timeOffKind === 'day_off' || timeOffEnd < nextStart) {
+      setTimeOffEnd(nextStart);
+    }
+  };
+
+  const handleAddTimeOff = async () => {
+    setTimeOffFeedback(null);
+    const effectiveEnd = timeOffKind === 'day_off' ? timeOffStart : timeOffEnd;
+    try {
+      await saveTimeOffMutation.mutateAsync({
+        kind: timeOffKind,
+        start_date: timeOffStart,
+        end_date: effectiveEnd,
+        label: timeOffLabel.trim() || (timeOffKind === 'vacation' ? t.timeOff.vacation : t.timeOff.dayOff),
+      });
+      setTimeOffLabel('');
+      setTimeOffFeedback({ kind: 'ok', message: t.timeOff.addedMsg });
+    } catch (err) {
+      setTimeOffFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : t.timeOff.errorMsg,
+      });
+    }
+  };
+
+  const handleDeleteTimeOff = async (id: string) => {
+    setTimeOffFeedback(null);
+    try {
+      await deleteTimeOffMutation.mutateAsync(id);
+      setTimeOffFeedback({ kind: 'ok', message: t.timeOff.deletedMsg });
+    } catch (err) {
+      setTimeOffFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : t.timeOff.errorMsg,
       });
     }
   };
@@ -423,6 +503,7 @@ export function SettingsModal({
   };
 
   const holidaysList = holidaysQuery.data ?? [];
+  const timeOffList = timeOffQuery.data ?? [];
 
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
@@ -966,6 +1047,201 @@ export function SettingsModal({
                       </button>
                     </div>
                   </div>
+
+                  <div
+                    role="group"
+                    aria-label={t.timeOff.sectionTitle}
+                    className="mt-2 flex flex-col gap-2.5 rounded-xl border p-3"
+                    style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                        <Palmtree size={13} aria-hidden="true" style={{ color: 'var(--emerald-text)' }} />
+                        {t.timeOff.sectionTitle}
+                      </span>
+                      <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                        {t.timeOff.subtitle}
+                      </p>
+                    </div>
+
+                    {timeOffFeedback ? (
+                      <div
+                        role={timeOffFeedback.kind === 'error' ? 'alert' : 'status'}
+                        data-testid="time-off-feedback"
+                        className="rounded-lg border px-3 py-2 text-xs"
+                        style={
+                          timeOffFeedback.kind === 'error'
+                            ? {
+                                backgroundColor: 'var(--danger-soft)',
+                                borderColor: 'var(--danger-border)',
+                                color: 'var(--danger-text)',
+                              }
+                            : {
+                                backgroundColor: 'var(--emerald-soft)',
+                                borderColor: 'var(--emerald-border)',
+                                color: 'var(--emerald-text)',
+                              }
+                        }
+                      >
+                        {timeOffFeedback.message}
+                      </div>
+                    ) : null}
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="timeoff-kind"
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          {t.timeOff.kindLabel}
+                        </label>
+                        <select
+                          id="timeoff-kind"
+                          value={timeOffKind}
+                          onChange={(e) => handleTimeOffKindChange(e.target.value as TimeOffKind)}
+                          className="rounded-lg border px-2 py-1.5 text-xs"
+                          style={inputStyle}
+                        >
+                          <option value="vacation">{t.timeOff.vacation}</option>
+                          <option value="day_off">{t.timeOff.dayOff}</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="timeoff-label"
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          {t.timeOff.labelLabel}
+                        </label>
+                        <input
+                          id="timeoff-label"
+                          type="text"
+                          placeholder={t.timeOff.labelPlaceholder}
+                          value={timeOffLabel}
+                          onChange={(e) => setTimeOffLabel(e.target.value)}
+                          className="rounded-lg border px-2.5 py-1.5 text-xs"
+                          style={inputStyle}
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="timeoff-start"
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          {t.timeOff.startDate}
+                        </label>
+                        <input
+                          id="timeoff-start"
+                          type="date"
+                          value={timeOffStart}
+                          onChange={(e) => handleTimeOffStartChange(e.target.value)}
+                          className="rounded-lg border px-2 py-1.5 text-xs tabular-nums"
+                          style={inputStyle}
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <label
+                          htmlFor="timeoff-end"
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          {t.timeOff.endDate}
+                        </label>
+                        <input
+                          id="timeoff-end"
+                          type="date"
+                          min={timeOffStart}
+                          disabled={timeOffKind === 'day_off'}
+                          value={timeOffKind === 'day_off' ? timeOffStart : timeOffEnd}
+                          onChange={(e) => setTimeOffEnd(e.target.value)}
+                          className="rounded-lg border px-2 py-1.5 text-xs tabular-nums disabled:opacity-60"
+                          style={inputStyle}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        data-testid="add-time-off-btn"
+                        disabled={saveTimeOffMutation.isPending}
+                        onClick={() => void handleAddTimeOff()}
+                        className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                        style={{
+                          backgroundColor: 'var(--emerald-soft)',
+                          borderColor: 'var(--emerald-border)',
+                          color: 'var(--emerald-text)',
+                        }}
+                      >
+                        <CalendarPlus size={13} aria-hidden="true" />
+                        {t.timeOff.addBtn}
+                      </button>
+                    </div>
+
+                    {timeOffList.length === 0 ? (
+                      <p className="py-2 text-center text-xs" style={{ color: 'var(--muted)' }}>
+                        {t.timeOff.empty}
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col gap-1.5" data-testid="time-off-list">
+                        {timeOffList.map((entry) => (
+                          <li
+                            key={entry.id}
+                            className="flex items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs"
+                            style={{
+                              backgroundColor: 'var(--surface-solid)',
+                              borderColor: 'var(--border)',
+                            }}
+                          >
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <span
+                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                style={{
+                                  backgroundColor:
+                                    entry.kind === 'vacation'
+                                      ? 'var(--emerald-soft)'
+                                      : 'var(--focus-soft)',
+                                  color:
+                                    entry.kind === 'vacation'
+                                      ? 'var(--emerald-text)'
+                                      : 'var(--focus-text)',
+                                }}
+                              >
+                                {entry.kind === 'vacation' ? t.timeOff.vacation : t.timeOff.dayOff}
+                              </span>
+                              <span className="font-semibold tabular-nums">
+                                {entry.start_date === entry.end_date
+                                  ? entry.start_date
+                                  : `${entry.start_date} → ${entry.end_date}`}
+                              </span>
+                              <span className="truncate font-medium">{entry.label}</span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`${t.timeOff.deleteBtn} ${entry.label}`}
+                              disabled={deleteTimeOffMutation.isPending}
+                              onClick={() => void handleDeleteTimeOff(entry.id)}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-medium disabled:opacity-50"
+                              style={{
+                                backgroundColor: 'var(--danger-soft)',
+                                borderColor: 'var(--danger-border)',
+                                color: 'var(--danger-text)',
+                              }}
+                            >
+                              <Trash2 size={11} aria-hidden="true" />
+                              {t.timeOff.deleteBtn}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </Tabs.Content>
 
                 <Tabs.Content value="desktop" className="flex flex-col gap-3">
@@ -1075,6 +1351,69 @@ export function SettingsModal({
                       >
                         {t.header.previewCalmBreak}
                       </button>
+                    </div>
+                  </div>
+
+                  <div
+                    className="mt-1 flex flex-col gap-2 rounded-lg border p-3"
+                    style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+                  >
+                    <span className="text-[10px] font-bold tracking-wider uppercase" style={{ color: 'var(--muted)' }}>
+                      {t.updates.sectionTitle}
+                    </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        data-testid="check-updates-btn"
+                        disabled={updateCheckQuery.isFetching}
+                        onClick={() => void updateCheckQuery.refetch()}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-60"
+                        style={{
+                          backgroundColor: 'var(--surface-2)',
+                          borderColor: 'var(--border-strong)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        <RefreshCw
+                          size={12}
+                          aria-hidden="true"
+                          className={updateCheckQuery.isFetching ? 'animate-spin' : undefined}
+                        />
+                        {updateCheckQuery.isFetching ? t.updates.checking : t.updates.checkForUpdates}
+                      </button>
+
+                      {updateCheckQuery.data ? (
+                        <div
+                          data-testid="update-check-status"
+                          className="flex flex-wrap items-center gap-2 text-xs"
+                        >
+                          {updateCheckQuery.data.status === 'update_available' ? (
+                            <>
+                              <span style={{ color: 'var(--emerald-text)' }} className="font-semibold">
+                                {t.updates.available}: v{updateCheckQuery.data.latest_version}
+                              </span>
+                              {updateCheckQuery.data.release_url ? (
+                                <a
+                                  href={updateCheckQuery.data.release_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 underline"
+                                  style={{ color: 'var(--focus-text)' }}
+                                >
+                                  {t.updates.downloadRelease}
+                                  <ExternalLink size={11} aria-hidden="true" />
+                                </a>
+                              ) : null}
+                            </>
+                          ) : updateCheckQuery.data.status === 'up_to_date' ? (
+                            <span style={{ color: 'var(--muted)' }}>
+                              {t.updates.upToDate} (v{updateCheckQuery.data.current_version})
+                            </span>
+                          ) : (
+                            <span style={{ color: 'var(--muted)' }}>{t.updates.unavailable}</span>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 </Tabs.Content>

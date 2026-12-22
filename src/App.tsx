@@ -8,6 +8,7 @@ import { DailyTimeline, type RebalanceNotice } from './features/DailyTimeline';
 import { DemandHubPanel } from './features/DemandHubPanel';
 import { FloatingMiniWidget } from './features/FloatingMiniWidget';
 import { HealthCard } from './features/HealthCard';
+import { AdjustTimecardModal } from './features/modals/AdjustTimecardModal';
 import { IntegrationsModal, type IntegrationsTab } from './features/modals/IntegrationsModal';
 import { NewLocalEventModal } from './features/modals/NewLocalEventModal';
 import { OnboardingModal } from './features/modals/OnboardingModal';
@@ -20,6 +21,7 @@ import { CadenceProvider } from './hooks/CadenceClientContext';
 import {
   useAuthorizeOvertime,
   useBootstrapState,
+  useCheckForUpdates,
   useCompleteOnboarding,
   useConnectIcsAccount,
   useConnectOAuthAccount,
@@ -80,6 +82,7 @@ function CadenceShell() {
   const resolveSleepGap = useResolveSleepGap();
   const setMiniWidgetVisibility = useSetMiniWidgetVisibility();
   const rebalanceDay = useRebalanceDay();
+  const updateCheck = useCheckForUpdates(!miniWidgetOnly);
 
   const firstRunLocaleAppliedRef = useRef(false);
 
@@ -95,6 +98,8 @@ function CadenceShell() {
   const [integrationsTab, setIntegrationsTab] = useState<IntegrationsTab>('calendars');
   const [reconnectAccount, setReconnectAccount] = useState<Account | null>(null);
   const [windDownOpen, setWindDownOpen] = useState(false);
+  const [adjustTimecardOpen, setAdjustTimecardOpen] = useState(false);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
   const [showMiniWidgetPreview, setShowMiniWidgetPreview] = useState(false);
   const [showDemandHub, setShowDemandHub] = useState(true);
   const [toastOpen, setToastOpen] = useState(false);
@@ -256,6 +261,8 @@ function CadenceShell() {
         dnd={state.dnd}
         showMiniWidgetPreview={showMiniWidgetPreview}
         showDemandHub={showDemandHub}
+        updateInfo={updateCheck.data ?? null}
+        updateDismissed={updateDismissed}
         t={t}
         onLocaleChange={handleLocaleChange}
         onToggleDnd={handleToggleDnd}
@@ -268,6 +275,7 @@ function CadenceShell() {
         onToggleMiniWidgetPreview={handleToggleMiniWidgetPreview}
         onPreviewToast={handlePreviewToast}
         onPreviewCalmBreak={handlePreviewCalmBreak}
+        onDismissUpdate={() => setUpdateDismissed(true)}
       />
 
       <div
@@ -285,6 +293,7 @@ function CadenceShell() {
             isPending={punchTimecard.isPending}
             t={t}
             onPunch={(punch) => punchTimecard.mutate(punch)}
+            onOpenAdjust={() => setAdjustTimecardOpen(true)}
           />
 
           <HealthCard
@@ -486,6 +495,15 @@ function CadenceShell() {
         t={t}
         onAuthorizeOvertime={(minutes, reason) => authorizeOvertime.mutate({ minutes, reason })}
         onClose={() => setWindDownOpen(false)}
+      />
+
+      <AdjustTimecardModal
+        open={adjustTimecardOpen}
+        initialDate={state.workday_date}
+        maxDate={state.workday_date}
+        initialSession={state.session}
+        t={t}
+        onClose={() => setAdjustTimecardOpen(false)}
       />
 
       <SleepGapModal
