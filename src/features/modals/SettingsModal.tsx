@@ -105,7 +105,7 @@ const backupBundleSchema = z
   .object({
     schema_version: z.literal('1.0'),
     app: z.literal('cadence'),
-    workday_settings: z.record(z.unknown()).optional(),
+    workday_settings: z.record(z.string(), z.unknown()).optional(),
     holidays: z.array(z.unknown()).optional(),
     ai_agent_skills: z.array(z.unknown()).optional(),
     workday_sessions: z.array(z.unknown()).optional(),
