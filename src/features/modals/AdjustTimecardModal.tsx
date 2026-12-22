@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Clock, X } from 'lucide-react';
 import type { AdjustTimecardInput, WorkdaySession } from '../../api/cadenceClient';
-import { useAdjustTimecard } from '../../hooks/useCadenceData';
+import { useAdjustTimecard, useDayOverview } from '../../hooks/useCadenceData';
 import type { Translations } from '../../hooks/useI18n';
 
 export interface AdjustTimecardModalProps {
@@ -29,6 +29,22 @@ function isoToHhMm(iso: string | null | undefined): string {
   return '';
 }
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'message' in err &&
+    typeof (err as { message?: unknown }).message === 'string' &&
+    (err as { message: string }).message.trim().length > 0
+  ) {
+    return (err as { message: string }).message;
+  }
+  return fallback;
+}
+
 export function AdjustTimecardModal({
   open,
   initialDate,
@@ -48,11 +64,15 @@ export function AdjustTimecardModal({
   const [reason, setReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const dayOverviewQuery = useDayOverview(workdayDate, open);
+
   const wasOpenRef = useRef(false);
+  const lastPrefilledDateRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setWorkdayDate(initialDate);
+      lastPrefilledDateRef.current = null;
       const matches = initialSession && initialSession.workday_date === initialDate;
       setClockIn(matches ? isoToHhMm(initialSession.clock_in_at) : '');
       setLunchOut(matches ? isoToHhMm(initialSession.lunch_out_at) : '');
@@ -63,6 +83,19 @@ export function AdjustTimecardModal({
     }
     wasOpenRef.current = open;
   }, [open, initialDate, initialSession]);
+
+  useEffect(() => {
+    if (!open || !dayOverviewQuery.data) return;
+    if (dayOverviewQuery.data.workday_date !== workdayDate) return;
+    if (lastPrefilledDateRef.current === workdayDate) return;
+    lastPrefilledDateRef.current = workdayDate;
+    const sess = dayOverviewQuery.data.session;
+    setClockIn(isoToHhMm(sess.clock_in_at));
+    setLunchOut(isoToHhMm(sess.lunch_out_at));
+    setLunchIn(isoToHhMm(sess.lunch_in_at));
+    setClockOut(isoToHhMm(sess.clock_out_at));
+    setReason(sess.adjustment_reason ?? '');
+  }, [open, workdayDate, dayOverviewQuery.data]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -82,8 +115,7 @@ export function AdjustTimecardModal({
       onSaved?.();
       onClose();
     } catch (err) {
-      const msg = err instanceof Error && err.message ? err.message : t.adjustTimecard.validationError;
-      setErrorMsg(msg);
+      setErrorMsg(extractErrorMessage(err, t.adjustTimecard.validationError));
     }
   };
 

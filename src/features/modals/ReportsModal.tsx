@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
 import { CalendarOff, Copy, Download, Pencil, X } from 'lucide-react';
 import { triggerBlobDownload } from '../../components/downloadHelper';
+import { WorkdayMapGrid } from '../WorkdayMapGrid';
 import { AdjustTimecardModal } from './AdjustTimecardModal';
 import {
   useDailyReport,
@@ -433,6 +434,25 @@ export function ReportsModal({
                     </div>
 
                     <div
+                      className="rounded-xl border p-3"
+                      style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+                    >
+                      <WorkdayMapGrid
+                        yearMonth={selectedMonth}
+                        todayDate={workdayDate}
+                        t={t}
+                        onSelectViewDay={(date) => {
+                          setSelectedDate(date);
+                          setActiveTab('daily');
+                        }}
+                        onSelectAdjustDay={(date) => {
+                          setSelectedDate(date);
+                          setAdjustOpen(true);
+                        }}
+                      />
+                    </div>
+
+                    <div
                       className="max-h-56 overflow-y-auto rounded-xl border"
                       style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
                     >
@@ -585,6 +605,25 @@ export function ReportsModal({
                           {t.health.water} + {t.health.stretch}
                         </span>
                       </div>
+                    </div>
+
+                    <div
+                      className="rounded-xl border p-3"
+                      style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+                    >
+                      <WorkdayMapGrid
+                        yearMonth={selectedMonth}
+                        todayDate={workdayDate}
+                        t={t}
+                        onSelectViewDay={(date) => {
+                          setSelectedDate(date);
+                          setActiveTab('daily');
+                        }}
+                        onSelectAdjustDay={(date) => {
+                          setSelectedDate(date);
+                          setAdjustOpen(true);
+                        }}
+                      />
                     </div>
 
                     <div

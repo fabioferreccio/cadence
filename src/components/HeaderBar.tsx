@@ -1,4 +1,3 @@
-import * as Popover from '@radix-ui/react-popover';
 import {
   BarChart3,
   Bell,
@@ -37,8 +36,6 @@ export interface HeaderBarProps {
   onOpenIntegrations: () => void;
   onOpenWindDown: () => void;
   onToggleMiniWidgetPreview: () => void;
-  onPreviewToast: () => void;
-  onPreviewCalmBreak: () => void;
   onDismissUpdate?: () => void;
 }
 
@@ -68,8 +65,6 @@ export function HeaderBar({
   onOpenIntegrations,
   onOpenWindDown,
   onToggleMiniWidgetPreview,
-  onPreviewToast,
-  onPreviewCalmBreak,
   onDismissUpdate,
 }: HeaderBarProps) {
   const versionBadge = `v${metrics.app_version} · ${metrics.release_channel.toUpperCase()}`;
@@ -296,56 +291,6 @@ export function HeaderBar({
           <Sunset size={13} aria-hidden="true" />
           <span className="hidden md:inline">{t.header.windDown}</span>
         </button>
-
-        <Popover.Root>
-          <Popover.Trigger asChild>
-            <button
-              type="button"
-              aria-label={t.header.previewAlerts}
-              title={t.header.previewAlerts}
-              className="inline-flex cursor-pointer items-center justify-center rounded-lg border p-1.5 text-xs font-medium transition"
-              style={{
-                backgroundColor: 'var(--surface-2)',
-                borderColor: 'var(--border)',
-                color: 'var(--text)',
-              }}
-            >
-              <Bell size={14} aria-hidden="true" />
-            </button>
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Content
-              align="end"
-              sideOffset={6}
-              className="cadence-solid z-50 w-56 rounded-xl p-2 text-xs"
-            >
-              <p className="px-2 py-1 text-[10px] font-semibold tracking-wider uppercase" style={{ color: 'var(--muted)' }}>
-                {t.header.previewAlerts}
-              </p>
-              <button
-                type="button"
-                onClick={onPreviewToast}
-                className="flex w-full cursor-pointer items-center rounded-lg px-2 py-1.5 text-left transition hover:opacity-90"
-                style={{ color: 'var(--text)', backgroundColor: 'transparent' }}
-              >
-                {t.header.previewToast}
-              </button>
-              <button
-                type="button"
-                onClick={onPreviewCalmBreak}
-                className="flex w-full cursor-pointer items-center rounded-lg px-2 py-1.5 text-left transition hover:opacity-90"
-                style={{ color: 'var(--text)', backgroundColor: 'transparent' }}
-              >
-                {t.header.previewCalmBreak}
-              </button>
-              {dnd.suppress_tier2_tier3 ? (
-                <p className="mt-1 px-2 py-1 text-[11px]" style={{ color: 'var(--amber-text)' }}>
-                  {t.header.alertsSuppressedNote}
-                </p>
-              ) : null}
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
 
         <button
           type="button"

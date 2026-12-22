@@ -46,6 +46,7 @@ export interface SettingsModalProps {
   workdayDate: string;
   settings: WorkdaySettings;
   isPending: boolean;
+  dndSuppressed?: boolean;
   t: Translations;
   onSave: (next: WorkdaySettings) => void;
   onClose: () => void;
@@ -211,6 +212,7 @@ export function SettingsModal({
   workdayDate,
   settings,
   isPending,
+  dndSuppressed = false,
   t,
   onSave,
   onClose,
@@ -686,6 +688,12 @@ export function SettingsModal({
                       />
                     </div>
                   </div>
+                  <SwitchRow
+                    id="set-auto-orchestrate"
+                    label={t.settings.autoOrchestrateWorkday}
+                    checked={draft.auto_orchestrate_workday ?? true}
+                    onCheckedChange={(checked) => update('auto_orchestrate_workday', checked)}
+                  />
                 </Tabs.Content>
 
                 <Tabs.Content value="wellness" className="flex flex-col gap-3">
@@ -1242,6 +1250,12 @@ export function SettingsModal({
                       </ul>
                     )}
                   </div>
+                  <SwitchRow
+                    id="set-auto-orchestrate"
+                    label={t.settings.autoOrchestrateWorkday}
+                    checked={draft.auto_orchestrate_workday ?? true}
+                    onCheckedChange={(checked) => update('auto_orchestrate_workday', checked)}
+                  />
                 </Tabs.Content>
 
                 <Tabs.Content value="desktop" className="flex flex-col gap-3">
@@ -1352,6 +1366,11 @@ export function SettingsModal({
                         {t.header.previewCalmBreak}
                       </button>
                     </div>
+                    {dndSuppressed ? (
+                      <p className="text-[11px]" style={{ color: 'var(--amber-text)' }}>
+                        {t.header.alertsSuppressedNote}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div
@@ -1416,6 +1435,12 @@ export function SettingsModal({
                       ) : null}
                     </div>
                   </div>
+                  <SwitchRow
+                    id="set-auto-orchestrate"
+                    label={t.settings.autoOrchestrateWorkday}
+                    checked={draft.auto_orchestrate_workday ?? true}
+                    onCheckedChange={(checked) => update('auto_orchestrate_workday', checked)}
+                  />
                 </Tabs.Content>
 
                 <Tabs.Content value="backup" className="flex flex-col gap-3">

@@ -4,7 +4,12 @@ import {
   getBlockCategory,
   getCategoryColorVar,
 } from '../components/blockMeta';
-import { formatCountdown, formatTimeFromIso, type Translations } from '../hooks/useI18n';
+import {
+  formatCountdown,
+  formatTimeFromIso,
+  localizeBlockTitle,
+  type Translations,
+} from '../hooks/useI18n';
 
 export interface ActiveTimerStripProps {
   timer: TimerSnapshot;
@@ -56,12 +61,16 @@ export function ActiveTimerStrip({
                 aria-hidden="true"
               />
               <span className="truncate text-sm font-semibold">
-                {timer.active_block_title ?? t.timer.noActiveBlock}
+                {timer.active_block_title
+                  ? localizeBlockTitle(timer.active_block_title, locale)
+                  : t.timer.noActiveBlock}
               </span>
             </div>
             <div className="text-[11px]" style={{ color: 'var(--muted)' }}>
               {t.timer[timer.state]}
-              {timer.next_hint ? ` · ${t.timer.upNext}: ${timer.next_hint}` : ''}
+              {timer.next_hint
+                ? ` · ${t.timer.upNext}: ${localizeBlockTitle(timer.next_hint, locale)}`
+                : ''}
             </div>
           </div>
         </div>
@@ -207,7 +216,9 @@ export function ActiveTimerStrip({
                       style={{ backgroundColor: getCategoryColorVar(cat) }}
                       aria-hidden="true"
                     />
-                    <span className="truncate font-medium">{block.title}</span>
+                    <span className="truncate font-medium">
+                      {localizeBlockTitle(block.title, locale)}
+                    </span>
                   </span>
                   <span className="shrink-0 tabular-nums" style={{ color: 'var(--muted)' }}>
                     {formatTimeFromIso(block.start_at, locale)}

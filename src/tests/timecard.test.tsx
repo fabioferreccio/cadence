@@ -37,6 +37,8 @@ describe('TimecardCard & HealthCard', () => {
     const reopenBtn = await screen.findByRole('button', { name: 'Reopen' });
     const endedStatus = screen.getByTestId('timecard-status-badge').textContent;
     const balancePill = screen.getByTestId('hour-balance-pill');
+    const endedHasDeficitClass = balancePill.classList.contains('bal-bad');
+    const endedBalanceText = balancePill.textContent;
     await user.click(reopenBtn);
     await screen.findByRole('button', { name: 'Clock-Out' });
     const reopenedStatus = screen.getByTestId('timecard-status-badge').textContent;
@@ -44,8 +46,8 @@ describe('TimecardCard & HealthCard', () => {
     // Assert
     expect(endedStatus).toBe('Ended');
     expect(reopenedStatus).toBe('Working');
-    expect(balancePill).toHaveClass('bal-bad');
-    expect(balancePill).toHaveTextContent('-360m');
+    expect(endedHasDeficitClass).toBe(true);
+    expect(endedBalanceText).toContain('-360m');
   });
 
   it('logs water and stretch progress with accessible progressbars', async () => {

@@ -1,5 +1,17 @@
 import { useState } from 'react';
-import { CalendarOff, Check, Eye, EyeOff, Plus, RefreshCw, Sparkles, XCircle } from 'lucide-react';
+import {
+  CalendarDays,
+  CalendarOff,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
 import type {
   Account,
   CalendarSlot,
@@ -34,6 +46,7 @@ export interface RebalanceNotice {
 
 export interface DailyTimelineProps {
   workdayDate: string;
+  todayDate?: string;
   settings: WorkdaySettings;
   blocks: ScheduleBlock[];
   calendarSlots: CalendarSlot[];
@@ -54,12 +67,27 @@ export interface DailyTimelineProps {
   onHideSlot: (slotId: string, hidden: boolean) => void;
   onRsvpSlot: (input: RsvpCalendarInput) => void;
   onTimerAction: (action: TimerAction, snoozeMin?: number) => void;
+  onSelectDate?: (date: string) => void;
+  onOpenWorkdayMap?: () => void;
 }
 
 const FILTERS: TimelineFilter[] = ['all', 'focus', 'wellness', 'meetings', 'triage'];
 
+function shiftDateIso(dateIso: string, deltaDays: number): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  if (!y || !m || !d) return dateIso;
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+function currentHhMm(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
 export function DailyTimeline({
   workdayDate,
+  todayDate,
   settings,
   blocks,
   calendarSlots,
@@ -80,8 +108,11 @@ export function DailyTimeline({
   onHideSlot,
   onRsvpSlot,
   onTimerAction,
+  onSelectDate,
+  onOpenWorkdayMap,
 }: DailyTimelineProps) {
   const [filter, setFilter] = useState<TimelineFilter>('all');
+  const isToday = !todayDate || workdayDate === todayDate;
   const slotById = new Map(calendarSlots.map((slot) => [slot.id, slot]));
   const accountById = new Map(accounts.map((acc) => [acc.id, acc]));
 
@@ -133,6 +164,84 @@ export function DailyTimeline({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onSelectDate ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                data-testid="timeline-prev-day"
+                aria-label={t.timeline.prevDay}
+                onClick={() => onSelectDate(shiftDateIso(workdayDate, -1))}
+                className="inline-flex cursor-pointer items-center justify-center rounded-lg border p-1.5"
+                style={{
+                  backgroundColor: 'var(--surface-2)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text)',
+                }}
+              >
+                <ChevronLeft size={13} aria-hidden="true" />
+              </button>
+              <input
+                type="date"
+                data-testid="timeline-date-input"
+                aria-label={t.timeline.selectDate}
+                value={workdayDate}
+                onChange={(e) => {
+                  if (e.target.value) onSelectDate(e.target.value);
+                }}
+                className="rounded-lg border px-2 py-1 text-xs tabular-nums"
+                style={{
+                  backgroundColor: 'var(--bg)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text)',
+                }}
+              />
+              <button
+                type="button"
+                data-testid="timeline-next-day"
+                aria-label={t.timeline.nextDay}
+                onClick={() => onSelectDate(shiftDateIso(workdayDate, 1))}
+                className="inline-flex cursor-pointer items-center justify-center rounded-lg border p-1.5"
+                style={{
+                  backgroundColor: 'var(--surface-2)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text)',
+                }}
+              >
+                <ChevronRight size={13} aria-hidden="true" />
+              </button>
+              {!isToday && todayDate ? (
+                <button
+                  type="button"
+                  data-testid="timeline-today-btn"
+                  onClick={() => onSelectDate(todayDate)}
+                  className="cursor-pointer rounded-lg border px-2 py-1 text-xs font-semibold"
+                  style={{
+                    backgroundColor: 'var(--focus-soft)',
+                    borderColor: 'var(--focus-border)',
+                    color: 'var(--focus-text)',
+                  }}
+                >
+                  {t.timeline.todayBtn}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {onOpenWorkdayMap ? (
+            <button
+              type="button"
+              data-testid="timeline-workday-map-btn"
+              onClick={onOpenWorkdayMap}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--surface-2)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            >
+              <CalendarDays size={13} aria-hidden="true" />
+              {t.timeline.workdayMapBtn}
+            </button>
+          ) : null}
           <button
             type="button"
             disabled={isSyncing}
@@ -339,6 +448,19 @@ export function DailyTimeline({
                     <span className="text-[10px]" style={{ color: 'var(--muted)' }}>
                       {t.timeline.blockStatuses[block.status]}
                     </span>
+                    {isToday && isActive ? (
+                      <span
+                        data-testid="timeline-now-badge"
+                        className="rounded-full border px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+                        style={{
+                          backgroundColor: 'var(--focus-soft)',
+                          borderColor: 'var(--focus-border)',
+                          color: 'var(--focus-text)',
+                        }}
+                      >
+                        {t.timeline.nowBadge} · {currentHhMm()}
+                      </span>
+                    ) : null}
                     {block.source === 'manual' ? (
                       <span
                         className="rounded-full px-1.5 py-0.5 text-[10px] font-medium"

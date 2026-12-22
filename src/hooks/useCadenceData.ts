@@ -34,6 +34,8 @@ export const CADENCE_DEMANDS_KEY = ['cadence', 'demands'] as const;
 export const CADENCE_TASKS_KEY = ['cadence', 'tasks'] as const;
 export const CADENCE_TIME_OFF_KEY = ['cadence', 'time-off'] as const;
 export const CADENCE_UPDATE_CHECK_KEY = ['cadence', 'update-check'] as const;
+export const CADENCE_DAY_OVERVIEW_KEY = ['cadence', 'day-overview'] as const;
+export const CADENCE_WORKDAY_MAP_KEY = ['cadence', 'workday-map'] as const;
 
 export function useBootstrapState() {
   const client = useCadenceClient();
@@ -82,6 +84,8 @@ export function usePunchTimecard() {
       );
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
     },
   });
 }
@@ -362,6 +366,8 @@ export function useAddCustomHoliday() {
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
     },
   });
 }
@@ -377,6 +383,8 @@ export function useDeleteHoliday() {
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
     },
   });
 }
@@ -663,6 +671,8 @@ export function useAdjustTimecard() {
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
     },
   });
 }
@@ -686,6 +696,8 @@ export function useSaveTimeOff() {
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
     },
   });
 }
@@ -700,6 +712,8 @@ export function useDeleteTimeOff() {
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
     },
   });
 }
@@ -712,5 +726,35 @@ export function useCheckForUpdates(enabled = true) {
     enabled,
     retry: false,
     staleTime: 1000 * 60 * 60,
+  });
+}
+
+export function useDayOverview(workdayDate: string, enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: [...CADENCE_DAY_OVERVIEW_KEY, workdayDate],
+    queryFn: () => client.getDayOverview(workdayDate),
+    enabled: enabled && Boolean(workdayDate),
+  });
+}
+
+export function useWorkdayMap(yearMonth: string, enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: [...CADENCE_WORKDAY_MAP_KEY, yearMonth],
+    queryFn: () => client.getWorkdayMap(yearMonth),
+    enabled: enabled && Boolean(yearMonth),
+  });
+}
+
+export function useSetTrackingStartDate() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (date: string | null) => client.setTrackingStartDate(date),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
   });
 }

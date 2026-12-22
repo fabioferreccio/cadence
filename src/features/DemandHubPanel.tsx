@@ -113,7 +113,7 @@ export function DemandHubPanel({ blocks, timer, t, onCollapse }: DemandHubPanelP
   const [slackNotice, setSlackNotice] = useState<string | null>(null);
 
   // Tasks state
-  const tasksQuery = useTasks(true);
+  const tasksQuery = useTasks(activeTab === 'tasks');
   const syncTasks = useSyncTasks();
   const autoCorrelate = useAutoCorrelateTasks();
   const linkCorrelation = useLinkTaskCorrelation();

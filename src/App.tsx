@@ -16,6 +16,7 @@ import { ReportsModal } from './features/modals/ReportsModal';
 import { SettingsModal, type SettingsTab } from './features/modals/SettingsModal';
 import { SleepGapModal } from './features/modals/SleepGapModal';
 import { WindDownModal } from './features/modals/WindDownModal';
+import { WorkdayMapModal } from './features/modals/WorkdayMapModal';
 import { TimecardCard } from './features/TimecardCard';
 import { CadenceProvider } from './hooks/CadenceClientContext';
 import {
@@ -28,6 +29,7 @@ import {
   useConnectPatAccount,
   useCreateExternalEvent,
   useCreateLocalEvent,
+  useDayOverview,
   useDisconnectAccount,
   useHideCalendarSlot,
   useLogWellness,
@@ -99,12 +101,25 @@ function CadenceShell() {
   const [reconnectAccount, setReconnectAccount] = useState<Account | null>(null);
   const [windDownOpen, setWindDownOpen] = useState(false);
   const [adjustTimecardOpen, setAdjustTimecardOpen] = useState(false);
+  const [adjustTimecardDate, setAdjustTimecardDate] = useState<string | null>(null);
+  const [workdayMapOpen, setWorkdayMapOpen] = useState(false);
+  const [selectedDateOverride, setSelectedDateOverride] = useState<string | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [showMiniWidgetPreview, setShowMiniWidgetPreview] = useState(false);
   const [showDemandHub, setShowDemandHub] = useState(true);
   const [toastOpen, setToastOpen] = useState(false);
   const [calmBreakOpen, setCalmBreakOpen] = useState(false);
   const [rebalanceNotice, setRebalanceNotice] = useState<RebalanceNotice | null>(null);
+
+  const todayDate = state?.workday_date ?? '';
+  const selectedDate = selectedDateOverride ?? todayDate;
+  const isToday = !selectedDate || selectedDate === todayDate;
+  const dayOverviewQuery = useDayOverview(
+    selectedDate,
+    !miniWidgetOnly && Boolean(state) && !isToday,
+  );
+  const isTauriRuntime =
+    typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -195,6 +210,22 @@ function CadenceShell() {
   const activeSleepGap = sleepGapOverride ?? state.pending_sleep_gap;
   const isSyncing = eventState.isSyncing || syncCalendars.isPending;
 
+  const activeDayOverview = !isToday ? dayOverviewQuery.data : undefined;
+  const activeSession = activeDayOverview?.session ?? state.session;
+  const activeBlocks = activeDayOverview?.blocks ?? state.blocks;
+  const activeCalendarSlots = activeDayOverview?.calendar_slots ?? state.calendar_slots;
+  const activeIsHoliday = activeDayOverview?.is_holiday ?? state.is_holiday_today;
+  const activeHolidayName = activeDayOverview?.holiday_name ?? state.today_holiday_name;
+
+  const handleOpenAdjustForDate = (date: string) => {
+    setAdjustTimecardDate(date);
+    setAdjustTimecardOpen(true);
+  };
+
+  const handleSelectDate = (date: string) => {
+    setSelectedDateOverride(date === state.workday_date ? null : date);
+  };
+
   const handleOpenSettings = (tab: SettingsTab = 'workday') => {
     setSettingsTab(tab);
     setSettingsOpen(true);
@@ -273,8 +304,6 @@ function CadenceShell() {
         onOpenIntegrations={() => handleOpenIntegrations('calendars', null)}
         onOpenWindDown={() => setWindDownOpen(true)}
         onToggleMiniWidgetPreview={handleToggleMiniWidgetPreview}
-        onPreviewToast={handlePreviewToast}
-        onPreviewCalmBreak={handlePreviewCalmBreak}
         onDismissUpdate={() => setUpdateDismissed(true)}
       />
 
@@ -287,13 +316,20 @@ function CadenceShell() {
       >
         <aside className="flex flex-col gap-5" aria-label="Workday summary rail">
           <TimecardCard
-            session={state.session}
+            session={activeSession}
             lunchAllowanceMin={state.settings.lunch_duration_min}
             locale={locale}
             isPending={punchTimecard.isPending}
+            isToday={isToday}
             t={t}
             onPunch={(punch) => punchTimecard.mutate(punch)}
-            onOpenAdjust={() => setAdjustTimecardOpen(true)}
+            onOpenAdjust={
+              selectedDate <= state.workday_date
+                ? () => handleOpenAdjustForDate(selectedDate)
+                : undefined
+            }
+            onOpenWorkdayMap={() => setWorkdayMapOpen(true)}
+            onReturnToToday={() => setSelectedDateOverride(null)}
           />
 
           <HealthCard
@@ -321,16 +357,17 @@ function CadenceShell() {
 
         <main className="min-w-0">
           <DailyTimeline
-            workdayDate={state.workday_date}
+            workdayDate={selectedDate}
+            todayDate={state.workday_date}
             settings={state.settings}
-            blocks={state.blocks}
-            calendarSlots={state.calendar_slots}
+            blocks={activeBlocks}
+            calendarSlots={activeCalendarSlots}
             accounts={state.accounts}
             timer={state.timer}
             isSyncing={isSyncing}
             isTimerPending={timerAction.isPending}
-            isHolidayToday={state.is_holiday_today}
-            todayHolidayName={state.today_holiday_name}
+            isHolidayToday={activeIsHoliday}
+            todayHolidayName={activeHolidayName}
             localAiHealth={state.local_ai_health}
             isRebalancing={rebalanceDay.isPending}
             rebalanceNotice={rebalanceNotice}
@@ -342,6 +379,8 @@ function CadenceShell() {
             onHideSlot={(slotId, hidden) => hideCalendarSlot.mutate({ slotId, hidden })}
             onRsvpSlot={(input) => respondToCalendarEvent.mutate(input)}
             onTimerAction={(action, snoozeMin) => timerAction.mutate({ action, snoozeMin })}
+            onSelectDate={handleSelectDate}
+            onOpenWorkdayMap={() => setWorkdayMapOpen(true)}
           />
         </main>
 
@@ -355,7 +394,7 @@ function CadenceShell() {
         ) : null}
       </div>
 
-      {showMiniWidgetPreview ? (
+      {showMiniWidgetPreview && !isTauriRuntime ? (
         <FloatingMiniWidget
           timer={state.timer}
           dnd={state.dnd}
@@ -426,6 +465,7 @@ function CadenceShell() {
         workdayDate={state.workday_date}
         settings={state.settings}
         isPending={saveSettings.isPending}
+        dndSuppressed={state.dnd.suppress_tier2_tier3}
         t={t}
         onSave={(next) => {
           saveSettings.mutate(next, {
@@ -439,7 +479,7 @@ function CadenceShell() {
 
       <NewLocalEventModal
         open={newEventOpen}
-        workdayDate={state.workday_date}
+        workdayDate={selectedDate}
         defaultStartTime={state.settings.coffee_time}
         accounts={state.accounts}
         isPending={createLocalEvent.isPending || createExternalEvent.isPending}
@@ -499,11 +539,28 @@ function CadenceShell() {
 
       <AdjustTimecardModal
         open={adjustTimecardOpen}
-        initialDate={state.workday_date}
+        initialDate={adjustTimecardDate ?? selectedDate}
         maxDate={state.workday_date}
-        initialSession={state.session}
+        initialSession={
+          (adjustTimecardDate ?? selectedDate) === activeSession.workday_date
+            ? activeSession
+            : undefined
+        }
         t={t}
-        onClose={() => setAdjustTimecardOpen(false)}
+        onClose={() => {
+          setAdjustTimecardOpen(false);
+          setAdjustTimecardDate(null);
+        }}
+      />
+
+      <WorkdayMapModal
+        open={workdayMapOpen}
+        initialYearMonth={selectedDate.slice(0, 7)}
+        todayDate={state.workday_date}
+        t={t}
+        onClose={() => setWorkdayMapOpen(false)}
+        onViewDay={(date) => handleSelectDate(date)}
+        onAdjustDay={(date) => handleOpenAdjustForDate(date)}
       />
 
       <SleepGapModal

@@ -85,7 +85,7 @@ export function FloatingMiniWidget({
           </div>
           {timer.next_hint ? (
             <div className="truncate text-[10px]" style={{ color: 'var(--muted)' }}>
-              {t.miniWidget.upNext}: {timer.next_hint}
+              {t.miniWidget.upNext}: {localizeBlockTitle(timer.next_hint, locale)}
             </div>
           ) : null}
         </div>
@@ -199,7 +199,9 @@ export function FloatingMiniWidget({
                             style={{ backgroundColor: getCategoryColorVar(cat) }}
                             aria-hidden="true"
                           />
-                          <span className="truncate font-medium">{block.title}</span>
+                          <span className="truncate font-medium">
+                            {localizeBlockTitle(block.title, locale)}
+                          </span>
                         </span>
                         <span className="shrink-0 tabular-nums" style={{ color: 'var(--muted)' }}>
                           {formatTimeFromIso(block.start_at, locale)}

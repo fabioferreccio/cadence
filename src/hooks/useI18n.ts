@@ -5,6 +5,7 @@ import type {
   HolidaySource,
   Locale,
   LocalAiProviderKind,
+  WorkdayCellStatus,
   WorkdayStatus,
 } from '../api/cadenceClient';
 
@@ -49,6 +50,11 @@ export interface Translations {
     balanceOvertime: string;
     overtimeAuthorized: string;
     overtimeCapExceeded: string;
+    inProgressRemaining: string;
+    progressLabel: string;
+    workdayMapBtn: string;
+    viewingDateBanner: string;
+    returnToToday: string;
   };
   health: {
     title: string;
@@ -119,6 +125,12 @@ export interface Translations {
     deterministicModeBadge: string;
     rebalanceSourceAi: string;
     rebalanceSourceDeterministic: string;
+    nowBadge: string;
+    prevDay: string;
+    nextDay: string;
+    todayBtn: string;
+    selectDate: string;
+    workdayMapBtn: string;
     holidayBannerTitle: string;
     holidayBannerBody: string;
     filters: {
@@ -200,6 +212,7 @@ export interface Translations {
       light: string;
     };
     autoDndMeetings: string;
+    autoOrchestrateWorkday: string;
     tier3Overlay: string;
     widgetFadeIdle: string;
     alertPreviewSection: string;
@@ -545,6 +558,21 @@ export interface Translations {
     unavailable: string;
     dismiss: string;
   };
+  workdayMap: {
+    title: string;
+    description: string;
+    journeyStartDate: string;
+    prevMonth: string;
+    nextMonth: string;
+    workedDays: string;
+    missingPunches: string;
+    timeOffDays: string;
+    monthBalance: string;
+    viewDay: string;
+    adjustPunches: string;
+    weekdays: [string, string, string, string, string, string, string];
+    statuses: Record<WorkdayCellStatus, string>;
+  };
   common: {
     loading: string;
     errorTitle: string;
@@ -601,6 +629,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       balanceOvertime: 'Overtime',
       overtimeAuthorized: 'Authorized OT',
       overtimeCapExceeded: 'Cap exceeded',
+      inProgressRemaining: 'In progress · {remaining} remaining',
+      progressLabel: 'Workday progress',
+      workdayMapBtn: 'Workday Map',
+      viewingDateBanner: 'Viewing {date}',
+      returnToToday: 'Return to Today',
     },
     health: {
       title: "Today's Health",
@@ -671,6 +704,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       deterministicModeBadge: 'Deterministic Mode',
       rebalanceSourceAi: 'Local AI',
       rebalanceSourceDeterministic: 'Deterministic Fallback',
+      nowBadge: 'NOW',
+      prevDay: 'Previous Day',
+      nextDay: 'Next Day',
+      todayBtn: 'Today',
+      selectDate: 'Select date',
+      workdayMapBtn: 'Workday Map',
       holidayBannerTitle: 'Public Holiday',
       holidayBannerBody:
         'Workday and break alerts are automatically suppressed today.',
@@ -771,6 +810,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         light: 'Light',
       },
       autoDndMeetings: 'Auto-DND during busy calendar meetings',
+      autoOrchestrateWorkday: 'Auto-orchestrate workday on punch',
       tier3Overlay: 'Enable Tier 3 Calm Break Card overlay',
       widgetFadeIdle: 'Fade mini-widget when idle (65% opacity)',
       alertPreviewSection: 'Alert Preview',
@@ -1137,6 +1177,33 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       unavailable: 'Update check unavailable',
       dismiss: 'Dismiss',
     },
+    workdayMap: {
+      title: 'Workday Map',
+      description: 'Monthly overview of worked days, hour balance, time off, and missing punches.',
+      journeyStartDate: 'Journey Start Date',
+      prevMonth: 'Previous Month',
+      nextMonth: 'Next Month',
+      workedDays: 'Worked',
+      missingPunches: 'Missing',
+      timeOffDays: 'Time Off',
+      monthBalance: 'Balance',
+      viewDay: 'View Day',
+      adjustPunches: 'Adjust Punches',
+      weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+      statuses: {
+        on_target: 'On Target',
+        overtime: 'Overtime',
+        deficit: 'Deficit',
+        in_progress: 'In Progress',
+        missing_punch: 'Missing Punch',
+        pre_tracking: 'Pre-tracking',
+        holiday: 'Holiday',
+        vacation: 'Vacation',
+        day_off: 'Day Off',
+        weekend: 'Weekend',
+        future: 'Scheduled',
+      },
+    },
     common: {
       loading: 'Loading Cadence…',
       errorTitle: 'Unable to load Cadence state',
@@ -1191,6 +1258,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       balanceOvertime: 'Hora Extra',
       overtimeAuthorized: 'Extra autorizada',
       overtimeCapExceeded: 'Limite excedido',
+      inProgressRemaining: 'Em andamento · faltam {remaining}',
+      progressLabel: 'Progresso da jornada',
+      workdayMapBtn: 'Mapa da Jornada',
+      viewingDateBanner: 'Visualizando {date}',
+      returnToToday: 'Voltar para Hoje',
     },
     health: {
       title: 'Saúde Hoje',
@@ -1261,6 +1333,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       deterministicModeBadge: 'Modo Determinístico',
       rebalanceSourceAi: 'IA Local',
       rebalanceSourceDeterministic: 'Fallback Determinístico',
+      nowBadge: 'AGORA',
+      prevDay: 'Dia Anterior',
+      nextDay: 'Próximo Dia',
+      todayBtn: 'Hoje',
+      selectDate: 'Selecionar data',
+      workdayMapBtn: 'Mapa da Jornada',
       holidayBannerTitle: 'Feriado',
       holidayBannerBody:
         'Alertas de jornada e pausas são suprimidos automaticamente hoje.',
@@ -1361,6 +1439,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         light: 'Claro',
       },
       autoDndMeetings: 'Auto-DND durante reuniões ocupadas',
+      autoOrchestrateWorkday: 'Auto-orquestrar jornada ao bater ponto',
       tier3Overlay: 'Ativar cartão de pausa calma (Nível 3)',
       widgetFadeIdle: 'Esmaecer mini-widget quando ocioso (65%)',
       alertPreviewSection: 'Prévia de Alertas',
@@ -1727,6 +1806,33 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       unavailable: 'Verificação indisponível',
       dismiss: 'Dispensar',
     },
+    workdayMap: {
+      title: 'Mapa da Jornada',
+      description: 'Visão mensal de dias trabalhados, saldo de horas, folgas e pontos pendentes.',
+      journeyStartDate: 'Início da Jornada',
+      prevMonth: 'Mês Anterior',
+      nextMonth: 'Próximo Mês',
+      workedDays: 'Trabalhados',
+      missingPunches: 'Pendentes',
+      timeOffDays: 'Folgas',
+      monthBalance: 'Saldo',
+      viewDay: 'Ver Dia',
+      adjustPunches: 'Ajustar Ponto',
+      weekdays: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'],
+      statuses: {
+        on_target: 'No Alvo',
+        overtime: 'Hora Extra',
+        deficit: 'Déficit',
+        in_progress: 'Em Andamento',
+        missing_punch: 'Ponto Pendente',
+        pre_tracking: 'Pré-rastreio',
+        holiday: 'Feriado',
+        vacation: 'Férias',
+        day_off: 'Folga',
+        weekend: 'Fim de Semana',
+        future: 'Agendado',
+      },
+    },
     common: {
       loading: 'Carregando Cadence…',
       errorTitle: 'Não foi possível carregar o Cadence',
@@ -1781,6 +1887,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       balanceOvertime: 'Tiempo Extra',
       overtimeAuthorized: 'Extra autorizada',
       overtimeCapExceeded: 'Límite excedido',
+      inProgressRemaining: 'En curso · faltan {remaining}',
+      progressLabel: 'Progreso de la jornada',
+      workdayMapBtn: 'Mapa de Jornada',
+      viewingDateBanner: 'Viendo {date}',
+      returnToToday: 'Volver a Hoy',
     },
     health: {
       title: 'Salud Hoy',
@@ -1851,6 +1962,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       deterministicModeBadge: 'Modo Determinista',
       rebalanceSourceAi: 'IA Local',
       rebalanceSourceDeterministic: 'Respaldo Determinista',
+      nowBadge: 'AHORA',
+      prevDay: 'Día Anterior',
+      nextDay: 'Día Siguiente',
+      todayBtn: 'Hoy',
+      selectDate: 'Seleccionar fecha',
+      workdayMapBtn: 'Mapa de Jornada',
       holidayBannerTitle: 'Festivo',
       holidayBannerBody:
         'Las alertas de jornada y pausas se suprimen automáticamente hoy.',
@@ -1951,6 +2068,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         light: 'Claro',
       },
       autoDndMeetings: 'Auto-DND en reuniones ocupadas',
+      autoOrchestrateWorkday: 'Auto-orquestar jornada al fichar',
       tier3Overlay: 'Activar tarjeta de pausa calma (Nivel 3)',
       widgetFadeIdle: 'Atenuar mini-widget en reposo (65%)',
       alertPreviewSection: 'Vista previa de alertas',
@@ -2316,6 +2434,33 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       unavailable: 'Comprobación no disponible',
       dismiss: 'Descartar',
     },
+    workdayMap: {
+      title: 'Mapa de Jornada',
+      description: 'Resumen mensual de días trabajados, saldo de horas, ausencias y fichajes pendientes.',
+      journeyStartDate: 'Inicio de Jornada',
+      prevMonth: 'Mes Anterior',
+      nextMonth: 'Mes Siguiente',
+      workedDays: 'Trabajados',
+      missingPunches: 'Pendientes',
+      timeOffDays: 'Ausencias',
+      monthBalance: 'Saldo',
+      viewDay: 'Ver Día',
+      adjustPunches: 'Ajustar Fichajes',
+      weekdays: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+      statuses: {
+        on_target: 'En Objetivo',
+        overtime: 'Horas Extra',
+        deficit: 'Déficit',
+        in_progress: 'En Curso',
+        missing_punch: 'Fichaje Pendiente',
+        pre_tracking: 'Pre-seguimiento',
+        holiday: 'Festivo',
+        vacation: 'Vacaciones',
+        day_off: 'Día Libre',
+        weekend: 'Fin de Semana',
+        future: 'Programado',
+      },
+    },
     common: {
       loading: 'Cargando Cadence…',
       errorTitle: 'No se pudo cargar Cadence',
@@ -2370,6 +2515,11 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       balanceOvertime: 'Straordinario',
       overtimeAuthorized: 'Straordinario autorizzato',
       overtimeCapExceeded: 'Limite superato',
+      inProgressRemaining: 'In corso · mancano {remaining}',
+      progressLabel: 'Avanzamento giornata',
+      workdayMapBtn: 'Mappa Giornata',
+      viewingDateBanner: 'Visualizzando {date}',
+      returnToToday: 'Torna a Oggi',
     },
     health: {
       title: 'Benessere Oggi',
@@ -2440,6 +2590,12 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       deterministicModeBadge: 'Modalità Deterministica',
       rebalanceSourceAi: 'IA Locale',
       rebalanceSourceDeterministic: 'Fallback Deterministico',
+      nowBadge: 'ORA',
+      prevDay: 'Giorno Precedente',
+      nextDay: 'Giorno Successivo',
+      todayBtn: 'Oggi',
+      selectDate: 'Seleziona data',
+      workdayMapBtn: 'Mappa Giornata',
       holidayBannerTitle: 'Festività',
       holidayBannerBody:
         'Gli avvisi di giornata e pause vengono soppressi automaticamente oggi.',
@@ -2540,6 +2696,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
         light: 'Chiaro',
       },
       autoDndMeetings: 'Auto-DND durante riunioni occupate',
+      autoOrchestrateWorkday: 'Auto-orchestra giornata alla timbratura',
       tier3Overlay: 'Attiva scheda pausa calma (Livello 3)',
       widgetFadeIdle: 'Attenua mini-widget quando inattivo (65%)',
       alertPreviewSection: 'Anteprima Avvisi',
@@ -2904,6 +3061,33 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
       upToDate: 'Sei aggiornato',
       unavailable: 'Controllo non disponibile',
       dismiss: 'Chiudi',
+    },
+    workdayMap: {
+      title: 'Mappa Giornata',
+      description: 'Panoramica mensile di giorni lavorati, saldo ore, assenze e timbrature mancanti.',
+      journeyStartDate: 'Inizio Percorso',
+      prevMonth: 'Mese Precedente',
+      nextMonth: 'Mese Successivo',
+      workedDays: 'Lavorati',
+      missingPunches: 'Mancanti',
+      timeOffDays: 'Assenze',
+      monthBalance: 'Saldo',
+      viewDay: 'Vedi Giorno',
+      adjustPunches: 'Modifica Timbrature',
+      weekdays: ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'],
+      statuses: {
+        on_target: 'In Obiettivo',
+        overtime: 'Straordinario',
+        deficit: 'Deficit',
+        in_progress: 'In Corso',
+        missing_punch: 'Timbratura Mancante',
+        pre_tracking: 'Pre-tracciamento',
+        holiday: 'Festività',
+        vacation: 'Ferie',
+        day_off: 'Giorno Libero',
+        weekend: 'Fine Settimana',
+        future: 'Programmato',
+      },
     },
     common: {
       loading: 'Caricamento Cadence…',
