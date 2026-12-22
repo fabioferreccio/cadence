@@ -475,6 +475,7 @@ pub fn backup_session_to_record(s: &BackupSessionItem) -> WorkdaySessionRecord {
         lunch_delta_min: s.lunch_delta_min,
         sleep_gap_min: s.sleep_gap_min,
         balance_min: s.balance_min,
+        adjustment_reason: None,
     }
 }
 
@@ -688,6 +689,7 @@ pub fn session_to_record(s: &WorkdaySession) -> WorkdaySessionRecord {
         lunch_delta_min: s.lunch_delta_min,
         sleep_gap_min: s.sleep_gap_min,
         balance_min: s.balance_min,
+        adjustment_reason: None,
     }
 }
 

@@ -51,6 +51,8 @@ pub struct WorkdaySessionRecord {
     pub lunch_delta_min: i64,
     pub sleep_gap_min: i64,
     pub balance_min: i64,
+    #[serde(default)]
+    pub adjustment_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -244,7 +246,8 @@ impl TimecardRepo {
         let row = conn
             .query_row(
                 "SELECT workday_date, status, clock_in_at, lunch_out_at, lunch_in_at, clock_out_at,
-                        target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min
+                        target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min,
+                        adjustment_reason
                  FROM workday_sessions
                  WHERE workday_date = ?1",
                 params![workday_date],
@@ -261,6 +264,7 @@ impl TimecardRepo {
                         lunch_delta_min: r.get(8)?,
                         sleep_gap_min: r.get(9)?,
                         balance_min: r.get(10)?,
+                        adjustment_reason: r.get(11)?,
                     })
                 },
             )
@@ -273,8 +277,9 @@ impl TimecardRepo {
         conn.execute(
             "INSERT INTO workday_sessions (
                workday_date, status, clock_in_at, lunch_out_at, lunch_in_at, clock_out_at,
-               target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+               target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min,
+               adjustment_reason
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
              ON CONFLICT(workday_date) DO UPDATE SET
                status = excluded.status,
                clock_in_at = excluded.clock_in_at,
@@ -285,7 +290,8 @@ impl TimecardRepo {
                actual_work_min = excluded.actual_work_min,
                lunch_delta_min = excluded.lunch_delta_min,
                sleep_gap_min = excluded.sleep_gap_min,
-               balance_min = excluded.balance_min",
+               balance_min = excluded.balance_min,
+               adjustment_reason = excluded.adjustment_reason",
             params![
                 session.workday_date,
                 session.status,
@@ -298,6 +304,7 @@ impl TimecardRepo {
                 session.lunch_delta_min,
                 session.sleep_gap_min,
                 session.balance_min,
+                session.adjustment_reason,
             ],
         )?;
         Ok(())
@@ -404,7 +411,8 @@ impl TimecardRepo {
         let conn = self.db.lock()?;
         let mut stmt = conn.prepare(
             "SELECT workday_date, status, clock_in_at, lunch_out_at, lunch_in_at, clock_out_at,
-                    target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min
+                    target_work_min, actual_work_min, lunch_delta_min, sleep_gap_min, balance_min,
+                    adjustment_reason
              FROM workday_sessions
              WHERE workday_date LIKE ?1
              ORDER BY workday_date ASC",
@@ -423,6 +431,7 @@ impl TimecardRepo {
                     lunch_delta_min: r.get(8)?,
                     sleep_gap_min: r.get(9)?,
                     balance_min: r.get(10)?,
+                    adjustment_reason: r.get(11)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -1675,5 +1684,107 @@ impl DemandRepo {
             params![status, resolved_at, id],
         )?;
         Ok(affected)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TimeOffEntryRecord {
+    pub id: String,
+    pub kind: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub label: String,
+    pub created_at: String,
+}
+
+#[derive(Clone)]
+pub struct TimeOffRepo {
+    db: Database,
+}
+
+impl TimeOffRepo {
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    pub fn list_all(&self) -> Result<Vec<TimeOffEntryRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, kind, start_date, end_date, label, created_at
+             FROM time_off_entries
+             ORDER BY start_date ASC, id ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(TimeOffEntryRecord {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    start_date: r.get(2)?,
+                    end_date: r.get(3)?,
+                    label: r.get(4)?,
+                    created_at: r.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn find_for_date(&self, date: &str) -> Result<Option<TimeOffEntryRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT id, kind, start_date, end_date, label, created_at
+                 FROM time_off_entries
+                 WHERE start_date <= ?1 AND end_date >= ?1
+                 ORDER BY start_date ASC, id ASC
+                 LIMIT 1",
+                params![date],
+                |r| {
+                    Ok(TimeOffEntryRecord {
+                        id: r.get(0)?,
+                        kind: r.get(1)?,
+                        start_date: r.get(2)?,
+                        end_date: r.get(3)?,
+                        label: r.get(4)?,
+                        created_at: r.get(5)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn upsert(&self, entry: &TimeOffEntryRecord) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute(
+            "INSERT INTO time_off_entries (id, kind, start_date, end_date, label, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(id) DO UPDATE SET
+               kind = excluded.kind,
+               start_date = excluded.start_date,
+               end_date = excluded.end_date,
+               label = excluded.label",
+            params![
+                entry.id,
+                entry.kind,
+                entry.start_date,
+                entry.end_date,
+                entry.label,
+                entry.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete(&self, id: &str) -> Result<usize, DbError> {
+        let conn = self.db.lock()?;
+        let affected = conn.execute("DELETE FROM time_off_entries WHERE id = ?1", params![id])?;
+        Ok(affected)
+    }
+
+    pub fn clear_all(&self) -> Result<(), DbError> {
+        let conn = self.db.lock()?;
+        conn.execute("DELETE FROM time_off_entries", [])?;
+        Ok(())
     }
 }

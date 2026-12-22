@@ -79,6 +79,44 @@ export interface WorkdaySession {
   lunch_actual_min: number;
   overtime_authorized_min: number;
   overtime_exceeds_cap: boolean;
+  adjustment_reason?: string | null;
+}
+
+export type TimeOffKind = 'vacation' | 'day_off';
+
+export interface TimeOffEntry {
+  id: string;
+  kind: TimeOffKind;
+  start_date: string;
+  end_date: string;
+  label: string;
+  created_at: string;
+}
+
+export interface SaveTimeOffInput {
+  id?: string | null;
+  kind: TimeOffKind;
+  start_date: string;
+  end_date: string;
+  label: string;
+}
+
+export interface AdjustTimecardInput {
+  workday_date: string;
+  clock_in: string | null;
+  lunch_out: string | null;
+  lunch_in: string | null;
+  clock_out: string | null;
+  reason?: string | null;
+}
+
+export interface UpdateCheckResult {
+  status: 'update_available' | 'up_to_date' | 'unavailable';
+  current_version: string;
+  latest_version: string | null;
+  update_available: boolean;
+  release_url: string | null;
+  release_notes: string | null;
 }
 
 export interface WellnessDailyLog {
@@ -549,6 +587,11 @@ export interface CadenceClient {
   unlinkTaskCorrelation(sourceTaskId: string, targetTaskId: string): Promise<void>;
   bindTaskToBlock(blockId: string, taskId: string | null): Promise<ScheduleBlock[]>;
   triageTasksAi(): Promise<TaskTriageResult>;
+  adjustTimecard(input: AdjustTimecardInput): Promise<WorkdaySession>;
+  listTimeOff(): Promise<TimeOffEntry[]>;
+  saveTimeOff(input: SaveTimeOffInput): Promise<TimeOffEntry>;
+  deleteTimeOff(id: string): Promise<void>;
+  checkForUpdates(): Promise<UpdateCheckResult>;
   onEvent<K extends CadenceEventName>(
     eventName: K,
     handler: (payload: CadenceEventMap[K]) => void,
@@ -635,6 +678,11 @@ export function createTauriCadenceClient(): CadenceClient {
     bindTaskToBlock: (blockId, taskId) =>
       invoke<ScheduleBlock[]>('bind_task_to_block', { blockId, taskId }),
     triageTasksAi: () => invoke<TaskTriageResult>('triage_tasks_ai'),
+    adjustTimecard: (input) => invoke<WorkdaySession>('adjust_timecard', { input }),
+    listTimeOff: () => invoke<TimeOffEntry[]>('list_time_off'),
+    saveTimeOff: (input) => invoke<TimeOffEntry>('save_time_off', { input }),
+    deleteTimeOff: (id) => invoke<void>('delete_time_off', { id }),
+    checkForUpdates: () => invoke<UpdateCheckResult>('check_for_updates'),
     onEvent: (eventName, handler) =>
       listen<CadenceEventMap[typeof eventName]>(eventName, (event) => {
         handler(event.payload);
@@ -991,8 +1039,8 @@ export function createInMemoryCadenceClient(
     metrics: overrides.metrics ?? {
       startup_ms: 42,
       idle_ram_mb: null,
-      app_version: '0.3.0',
-      release_channel: 'official',
+      app_version: '0.4.0-beta.1',
+      release_channel: 'beta',
     },
     is_holiday_today: overrides.is_holiday_today ?? false,
     today_holiday_name: overrides.today_holiday_name ?? null,
@@ -1150,6 +1198,7 @@ export function createInMemoryCadenceClient(
   ];
 
   let inMemoryCorrelations: TaskCorrelation[] = [];
+  const inMemoryTimeOff: TimeOffEntry[] = [];
 
   const withCorrelations = (): TaskItem[] =>
     inMemoryTasks.map((t) => ({
@@ -2107,6 +2156,101 @@ export function createInMemoryCadenceClient(
                 : 'Open assigned task',
         }));
       return { source: 'deterministic_fallback', ranked };
+    },
+    async adjustTimecard(input) {
+      const targetDate = input.workday_date;
+      if (targetDate > todayDateIso()) {
+        throw new Error('Cannot adjust timecard for a future date.');
+      }
+      const toIso = (hhmm: string | null) =>
+        hhmm ? `${targetDate}T${hhmm.slice(0, 5)}:00Z` : null;
+      const clockIn = toIso(input.clock_in);
+      const lunchOut = toIso(input.lunch_out);
+      const lunchIn = toIso(input.lunch_in);
+      const clockOut = toIso(input.clock_out);
+      const times = [clockIn, lunchOut, lunchIn, clockOut].filter((v): v is string => v !== null);
+      for (let i = 1; i < times.length; i += 1) {
+        const curr = times[i];
+        const prev = times[i - 1];
+        if (curr && prev && curr < prev) {
+          throw new Error('Punches must be in chronological order.');
+        }
+      }
+      const lunchMin =
+        lunchOut && lunchIn
+          ? Math.max(0, parseHhMm(lunchIn.slice(11, 16)) - parseHhMm(lunchOut.slice(11, 16)))
+          : state.settings.lunch_duration_min;
+      const lunchDelta = Math.max(0, lunchMin - state.settings.lunch_duration_min);
+      const actualWork =
+        clockIn && clockOut
+          ? Math.max(
+              0,
+              parseHhMm(clockOut.slice(11, 16)) - parseHhMm(clockIn.slice(11, 16)) - lunchMin,
+            )
+          : state.session.actual_work_min;
+      const targetWork = computeTargetWorkMin(state.settings);
+      const updated: WorkdaySession = {
+        ...state.session,
+        workday_date: targetDate,
+        status: clockOut ? 'ended' : clockIn ? 'working' : 'not_started',
+        clock_in_at: clockIn,
+        lunch_out_at: lunchOut,
+        lunch_in_at: lunchIn,
+        clock_out_at: clockOut,
+        target_work_min: targetWork,
+        actual_work_min: actualWork,
+        lunch_delta_min: lunchDelta,
+        balance_min: actualWork - targetWork,
+        adjustment_reason: input.reason?.trim() ? input.reason.trim().slice(0, 200) : null,
+      };
+      if (targetDate === state.workday_date) {
+        state.session = updated;
+      }
+      return structuredClone(updated);
+    },
+    async listTimeOff() {
+      return structuredClone(inMemoryTimeOff);
+    },
+    async saveTimeOff(input) {
+      if (input.end_date < input.start_date) {
+        throw new Error('End date must be on or after start date.');
+      }
+      const entry: TimeOffEntry = {
+        id: input.id ?? `to-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: input.kind,
+        start_date: input.start_date,
+        end_date: input.end_date,
+        label: input.label.trim() || (input.kind === 'vacation' ? 'Vacation' : 'Day Off'),
+        created_at: new Date().toISOString(),
+      };
+      const idx = inMemoryTimeOff.findIndex((item) => item.id === entry.id);
+      if (idx >= 0) {
+        inMemoryTimeOff[idx] = entry;
+      } else {
+        inMemoryTimeOff.push(entry);
+      }
+      inMemoryTimeOff.sort((a, b) => a.start_date.localeCompare(b.start_date));
+      if (state.workday_date >= entry.start_date && state.workday_date <= entry.end_date) {
+        state.is_holiday_today = true;
+        state.today_holiday_name = entry.label;
+      }
+      return structuredClone(entry);
+    },
+    async deleteTimeOff(id) {
+      const idx = inMemoryTimeOff.findIndex((item) => item.id === id);
+      if (idx >= 0) {
+        inMemoryTimeOff.splice(idx, 1);
+      }
+    },
+    async checkForUpdates() {
+      return {
+        status: 'up_to_date',
+        current_version: state.metrics.app_version,
+        latest_version: state.metrics.app_version,
+        update_available: false,
+        release_url: 'https://github.com/fabioferreccio/cadence/releases',
+        release_notes: null,
+      };
     },
     async onEvent(eventName, handler) {
       let set = listeners.get(eventName);

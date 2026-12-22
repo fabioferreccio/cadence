@@ -10,6 +10,6 @@ pub use repositories::{
     AccountRecord, AccountRepo, AiSkillRecord, AiSkillRepo, CalendarSlotRecord, CalendarSlotRepo,
     DemandItemRecord, DemandRepo, HolidayRecord, HolidayRepo, LocalAiSettingsRecord,
     LocalAiSettingsRepo, OvertimeLogRecord, ScheduleBlockRecord, ScheduleBlockRepo, SettingsRecord,
-    SettingsRepo, TaskCorrelationRecord, TaskItemRecord, TaskRepo, TimecardRepo, UiPrefRepo,
-    WellnessDailyLogRecord, WorkdaySessionRecord,
+    SettingsRepo, TaskCorrelationRecord, TaskItemRecord, TaskRepo, TimeOffEntryRecord, TimeOffRepo,
+    TimecardRepo, UiPrefRepo, WellnessDailyLogRecord, WorkdaySessionRecord,
 };

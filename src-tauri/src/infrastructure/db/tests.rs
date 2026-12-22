@@ -67,10 +67,14 @@ fn upgrades_from_v2_to_v3_with_backup_and_validates_v020_repos() {
     assert_eq!(third, vec![3]);
     assert_eq!(current_schema_version(&conn).expect("ver"), 3);
     assert!(backup_path_for_version(&db_path, 2).exists());
-    let fourth = run_migration_slice(&conn, Some(&db_path), MIGRATIONS).expect("v4");
+    let fourth = run_migration_slice(&conn, Some(&db_path), &MIGRATIONS[..4]).expect("v4");
     assert_eq!(fourth, vec![4]);
     assert_eq!(current_schema_version(&conn).expect("ver"), 4);
     assert!(backup_path_for_version(&db_path, 3).exists());
+    let fifth = run_migration_slice(&conn, Some(&db_path), MIGRATIONS).expect("v5");
+    assert_eq!(fifth, vec![5]);
+    assert_eq!(current_schema_version(&conn).expect("ver"), 5);
+    assert!(backup_path_for_version(&db_path, 4).exists());
     drop(conn);
 
     let db = Database::open(&db_path).expect("reopen");
@@ -185,6 +189,7 @@ fn upgrades_from_v2_to_v3_with_backup_and_validates_v020_repos() {
             lunch_delta_min: 0,
             sleep_gap_min: 0,
             balance_min: 0,
+            adjustment_reason: None,
         }],
         &[WellnessDailyLogRecord {
             workday_date: "2026-12-10".into(),
@@ -495,6 +500,7 @@ fn check_constraints_and_foreign_key_cascades_are_enforced() {
         lunch_delta_min: 0,
         sleep_gap_min: 0,
         balance_min: -480,
+        adjustment_reason: None,
     })
     .expect("session");
     tc.upsert_wellness(&WellnessDailyLogRecord {

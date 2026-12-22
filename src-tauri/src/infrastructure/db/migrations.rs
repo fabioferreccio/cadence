@@ -32,6 +32,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "004_v030_account_write_scope",
         sql: include_str!("../../../migrations/004_v030_account_write_scope.sql"),
     },
+    Migration {
+        version: 5,
+        name: "005_v040_timecard_adjustments_and_time_off",
+        sql: include_str!("../../../migrations/005_v040_timecard_adjustments_and_time_off.sql"),
+    },
 ];
 
 pub fn ensure_schema_migrations_table(conn: &Connection) -> Result<(), DbError> {
