@@ -4,7 +4,7 @@ use crate::infrastructure::db::connection::Database;
 use crate::infrastructure::db::migrations::{
     backup_path_for_version, current_schema_version, run_migration_slice, MIGRATIONS,
 };
-use crate::infrastructure::db::repositories::{
+use crate::infrastructure::db::repos::{
     AccountRecord, AccountRepo, AiSkillRecord, AiSkillRepo, CalendarSlotRecord, CalendarSlotRepo,
     DemandItemRecord, DemandRepo, HolidayRecord, HolidayRepo, LocalAiSettingsRecord,
     LocalAiSettingsRepo, OvertimeLogRecord, ScheduleBlockRecord, ScheduleBlockRepo, SettingsRepo,

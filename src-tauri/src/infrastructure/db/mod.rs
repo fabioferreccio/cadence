@@ -1,12 +1,12 @@
 pub mod connection;
 pub mod migrations;
-pub mod repositories;
+pub mod repos;
 
 #[cfg(test)]
 mod tests;
 
 pub use connection::{Database, DbError};
-pub use repositories::{
+pub use repos::{
     AccountRecord, AccountRepo, AiSkillRecord, AiSkillRepo, CalendarSlotRecord, CalendarSlotRepo,
     DemandItemRecord, DemandRepo, HolidayRecord, HolidayRepo, LocalAiSettingsRecord,
     LocalAiSettingsRepo, OvertimeLogRecord, ScheduleBlockRecord, ScheduleBlockRepo, SettingsRecord,
