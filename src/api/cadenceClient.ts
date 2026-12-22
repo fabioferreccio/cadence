@@ -1095,8 +1095,8 @@ export function createInMemoryCadenceClient(
     metrics: overrides.metrics ?? {
       startup_ms: 42,
       idle_ram_mb: null,
-      app_version: '0.5.0-beta.1',
-      release_channel: 'beta',
+      app_version: '0.5.0',
+      release_channel: 'official',
     },
     is_holiday_today: overrides.is_holiday_today ?? false,
     today_holiday_name: overrides.today_holiday_name ?? null,

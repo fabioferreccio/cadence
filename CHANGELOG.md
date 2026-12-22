@@ -3,19 +3,25 @@
 All notable changes to **Cadence** (`com.ferreccio.cadence`) are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [0.5.0-beta.1] - 2026-12-22
+## [0.5.0] - 2026-12-22
 
 ### Breaking Changes
 - None.
 
 ### Features
-- Milestone update (summarize delivered features here).
+- **Living Workday Orchestration (`auto_orchestrate_workday`)**: Added SQLite Migration `006_v050_living_workday.sql` and live Punch ↔ Timeline ↔ Pomodoro orchestration: `Clock In` skips past unexecuted blocks and auto-starts the active focus Pomodoro, `Lunch Out` pauses focus and loads Lunch, `Lunch In` auto-starts the afternoon focus cycle, and `Clock Out` stops the timer and hides the native mini-widget (configurable in `Settings -> Workday`).
+- **Live Elapsed Work Counter & Non-Punitive In-Progress Balance**: `TimecardCard` now updates `Worked / Target` live minute-by-minute with an accessible progress bar and displays a calm `In progress · Xh Ym remaining` pill while working/lunch instead of a punitive red morning deficit.
+- **Multi-Day Dashboard Navigation (`get_day_overview`)**: Added `◀`, date picker, `▶`, `Today`, and `Workday Map` controls to `DailyTimeline`, allowing users to inspect past days' punches/history or preview/schedule future days' meetings and blocks, plus a `NOW · HH:MM` indicator on today's active block.
+- **Monthly Workday Map (`Mapa da Jornada` — `get_workday_map`, `set_tracking_start_date`)**: Added an accessible Mon–Sun monthly calendar grid (`WorkdayMapGrid` / `WorkdayMapModal`, also embedded in `ReportsModal -> Monthly`) with an inline editable **Journey Start Date** (defaulting to global `MIN(workday_date)` across all months), highlighting `Missing Punch` workdays, `On Target`, `Overtime`, `Deficit`, `Holiday`, `Vacation`, `Day Off`, `Weekend`, and `Pre-tracking` days with 1-click navigation or punch adjustment.
+- **Zero-Duplication CI Pipeline**: Added `.github/workflows/ci.yml` to warm default-branch (`main`) caches (`pnpm`, `rust-cache`, `sccache`), refactored `.github/workflows/release.yml` to build `dist/` once as an artifact reused by Windows/Linux without Node/`pnpm`, and moved macOS to on-demand `workflow_dispatch`.
 
 ### Fixes
-- None.
+- **Local Wall-Clock Timezone Authority (`ClockPort::local_wall_now`)**: Fixed the +3h expected-exit offset (`21:11` instead of `18:11` in `-03:00`) and late-night date rollover by anchoring `today_date()`, timecard punches, live worked minutes, and Auto-DND to the local wall clock.
+- **Retroactive `adjust_timecard` (`HH:MM` + `0m` Target + Prefill)**: Fixed `adjust_timecard` to accept `HH:MM` / `HH:MM:SS` and RFC3339 timestamps, zero `target_work_min` on weekends/holidays/time-off, extract plain Tauri `{ code, message }` errors, and prefill existing punches on date change in `AdjustTimecardModal`.
+- **Single Mini-Widget, 100% Block i18n & Clean Header**: Prevented duplicate in-DOM mini-widget rendering in Tauri desktop mode, localized `Break · Water` / `Break · Water + Stretch` across `ActiveTimerStrip` and `FloatingMiniWidget` in all 4 locales, and moved Alert Previews from `HeaderBar` into `Settings -> Desktop & Shortcuts`.
 
 ### Performance
-- None.
+- Reduced idle 1-second `tick()` SQLite queries by >93% via a 15-second in-memory DND cache with immediate mutation invalidation, deduplicated `get_bootstrap_state()` SQLite reads, added System Tray icon/tooltip diffing to avoid redundant PNG decodes, and lazy-loaded `DemandHubPanel` tasks only when the `Tasks` tab is active.
 
 ## [0.4.0] - 2026-12-22
 
