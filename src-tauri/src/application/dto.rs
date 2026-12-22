@@ -637,6 +637,7 @@ pub fn settings_to_record(s: &WorkdaySettings) -> SettingsRecord {
         widget_fade_idle: s.widget_fade_idle,
         theme: s.theme.as_str().to_string(),
         locale: s.locale.as_str().to_string(),
+        auto_orchestrate_workday: true,
     }
 }
 

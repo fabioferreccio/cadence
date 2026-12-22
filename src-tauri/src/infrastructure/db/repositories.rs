@@ -36,6 +36,7 @@ pub struct SettingsRecord {
     pub widget_fade_idle: bool,
     pub theme: String,
     pub locale: String,
+    pub auto_orchestrate_workday: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -130,7 +131,8 @@ impl SettingsRepo {
                     water_goal_cups, water_cup_ml, stretch_goal_count, stretch_interval_min,
                     bundle_micro_breaks, coffee_time, coffee_enabled, lunch_time,
                     lunch_duration_min, lunch_tolerance_min, snack_time, snack_enabled,
-                    auto_dnd_meetings, tier3_break_overlay, widget_fade_idle, theme, locale
+                    auto_dnd_meetings, tier3_break_overlay, widget_fade_idle, theme, locale,
+                    auto_orchestrate_workday
              FROM workday_settings
              WHERE id = 1",
             [],
@@ -162,6 +164,7 @@ impl SettingsRepo {
                     widget_fade_idle: r.get::<_, i64>(23)? != 0,
                     theme: r.get(24)?,
                     locale: r.get(25)?,
+                    auto_orchestrate_workday: r.get::<_, i64>(26)? != 0,
                 })
             },
         )?;
@@ -197,7 +200,8 @@ impl SettingsRepo {
                tier3_break_overlay = ?23,
                widget_fade_idle = ?24,
                theme = ?25,
-               locale = ?26
+               locale = ?26,
+               auto_orchestrate_workday = ?27
              WHERE id = 1",
             params![
                 s.start_time,
@@ -226,6 +230,7 @@ impl SettingsRepo {
                 i64::from(s.widget_fade_idle),
                 s.theme,
                 s.locale,
+                i64::from(s.auto_orchestrate_workday),
             ],
         )?;
         Ok(())
@@ -270,6 +275,20 @@ impl TimecardRepo {
             )
             .optional()?;
         Ok(row)
+    }
+
+    pub fn first_recorded_session_date(&self) -> Result<Option<String>, DbError> {
+        let conn = self.db.lock()?;
+        let date: Option<String> = conn.query_row(
+            "SELECT MIN(workday_date)
+             FROM workday_sessions
+             WHERE clock_in_at IS NOT NULL
+                OR actual_work_min > 0
+                OR adjustment_reason IS NOT NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(date)
     }
 
     pub fn upsert_session(&self, session: &WorkdaySessionRecord) -> Result<(), DbError> {
@@ -1786,5 +1805,32 @@ impl TimeOffRepo {
         let conn = self.db.lock()?;
         conn.execute("DELETE FROM time_off_entries", [])?;
         Ok(())
+    }
+
+    pub fn list_overlapping_range(
+        &self,
+        start_date: &str,
+        end_date: &str,
+    ) -> Result<Vec<TimeOffEntryRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, kind, start_date, end_date, label, created_at
+             FROM time_off_entries
+             WHERE start_date <= ?2 AND end_date >= ?1
+             ORDER BY start_date ASC, id ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![start_date, end_date], |r| {
+                Ok(TimeOffEntryRecord {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    start_date: r.get(2)?,
+                    end_date: r.get(3)?,
+                    label: r.get(4)?,
+                    created_at: r.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
     }
 }

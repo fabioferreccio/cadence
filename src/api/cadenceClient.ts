@@ -61,6 +61,7 @@ export interface WorkdaySettings {
   widget_fade_idle: boolean;
   theme: ThemeMode;
   locale: Locale;
+  auto_orchestrate_workday?: boolean;
 }
 
 export interface WorkdaySession {
@@ -117,6 +118,55 @@ export interface UpdateCheckResult {
   update_available: boolean;
   release_url: string | null;
   release_notes: string | null;
+}
+
+export interface DayOverview {
+  workday_date: string;
+  is_today: boolean;
+  is_workday: boolean;
+  is_holiday: boolean;
+  holiday_name: string | null;
+  time_off_kind: TimeOffKind | null;
+  session: WorkdaySession;
+  calendar_slots: CalendarSlot[];
+  blocks: ScheduleBlock[];
+}
+
+export type WorkdayCellStatus =
+  | 'pre_tracking'
+  | 'future'
+  | 'holiday'
+  | 'vacation'
+  | 'day_off'
+  | 'weekend'
+  | 'missing_punch'
+  | 'on_target'
+  | 'overtime'
+  | 'deficit'
+  | 'in_progress';
+
+export interface WorkdayMapDay {
+  workday_date: string;
+  day_of_month: number;
+  weekday: number; // 1=Mon .. 7=Sun
+  status: WorkdayCellStatus;
+  label: string | null;
+  worked_min: number;
+  target_work_min: number;
+  balance_min: number;
+  adjusted: boolean;
+  meeting_count: number;
+}
+
+export interface WorkdayMap {
+  year_month: string;
+  effective_start_date: string;
+  tracking_start_date: string | null;
+  worked_days: number;
+  missing_punch_days: number;
+  time_off_days: number;
+  month_balance_min: number;
+  days: WorkdayMapDay[];
 }
 
 export interface WellnessDailyLog {
@@ -592,6 +642,9 @@ export interface CadenceClient {
   saveTimeOff(input: SaveTimeOffInput): Promise<TimeOffEntry>;
   deleteTimeOff(id: string): Promise<void>;
   checkForUpdates(): Promise<UpdateCheckResult>;
+  getDayOverview(workdayDate: string): Promise<DayOverview>;
+  getWorkdayMap(yearMonth: string): Promise<WorkdayMap>;
+  setTrackingStartDate(date: string | null): Promise<WorkdayMap>;
   onEvent<K extends CadenceEventName>(
     eventName: K,
     handler: (payload: CadenceEventMap[K]) => void,
@@ -683,6 +736,9 @@ export function createTauriCadenceClient(): CadenceClient {
     saveTimeOff: (input) => invoke<TimeOffEntry>('save_time_off', { input }),
     deleteTimeOff: (id) => invoke<void>('delete_time_off', { id }),
     checkForUpdates: () => invoke<UpdateCheckResult>('check_for_updates'),
+    getDayOverview: (workdayDate) => invoke<DayOverview>('get_day_overview', { workdayDate }),
+    getWorkdayMap: (yearMonth) => invoke<WorkdayMap>('get_workday_map', { yearMonth }),
+    setTrackingStartDate: (date) => invoke<WorkdayMap>('set_tracking_start_date', { date }),
     onEvent: (eventName, handler) =>
       listen<CadenceEventMap[typeof eventName]>(eventName, (event) => {
         handler(event.payload);
@@ -1039,8 +1095,8 @@ export function createInMemoryCadenceClient(
     metrics: overrides.metrics ?? {
       startup_ms: 42,
       idle_ram_mb: null,
-      app_version: '0.4.0',
-      release_channel: 'official',
+      app_version: '0.5.0-beta.1',
+      release_channel: 'beta',
     },
     is_holiday_today: overrides.is_holiday_today ?? false,
     today_holiday_name: overrides.today_holiday_name ?? null,
@@ -1199,6 +1255,8 @@ export function createInMemoryCadenceClient(
 
   let inMemoryCorrelations: TaskCorrelation[] = [];
   const inMemoryTimeOff: TimeOffEntry[] = [];
+  const inMemorySessionsByDate = new Map<string, WorkdaySession>();
+  let inMemoryTrackingStartDate: string | null = null;
 
   const withCorrelations = (): TaskItem[] =>
     inMemoryTasks.map((t) => ({
@@ -2206,6 +2264,7 @@ export function createInMemoryCadenceClient(
       if (targetDate === state.workday_date) {
         state.session = updated;
       }
+      inMemorySessionsByDate.set(targetDate, structuredClone(updated));
       return structuredClone(updated);
     },
     async listTimeOff() {
@@ -2251,6 +2310,166 @@ export function createInMemoryCadenceClient(
         release_url: 'https://github.com/fabioferreccio/cadence/releases',
         release_notes: null,
       };
+    },
+    async getDayOverview(workdayDate) {
+      const isToday = workdayDate === state.workday_date;
+      const d = new Date(`${workdayDate}T12:00:00Z`);
+      const jsDay = d.getUTCDay();
+      const isoWeekday = jsDay === 0 ? 7 : jsDay;
+      const workdays = state.settings.workdays_csv
+        .split(',')
+        .map((n) => Number(n.trim()))
+        .filter((n) => Number.isFinite(n));
+      const isWorkday = workdays.includes(isoWeekday);
+      const timeOff = inMemoryTimeOff.find(
+        (entry) => workdayDate >= entry.start_date && workdayDate <= entry.end_date,
+      );
+      const holiday = holidays.find((h) => h.date === workdayDate);
+      const isHoliday = Boolean(holiday || timeOff);
+      const targetWork = isWorkday && !isHoliday ? computeTargetWorkMin(state.settings) : 0;
+      const existing = isToday ? state.session : inMemorySessionsByDate.get(workdayDate);
+      const session: WorkdaySession = existing
+        ? structuredClone(existing)
+        : {
+            workday_date: workdayDate,
+            status: 'not_started',
+            clock_in_at: null,
+            lunch_out_at: null,
+            lunch_in_at: null,
+            clock_out_at: null,
+            target_work_min: targetWork,
+            actual_work_min: 0,
+            lunch_delta_min: 0,
+            sleep_gap_min: 0,
+            balance_min: 0,
+            expected_exit_at: null,
+            lunch_actual_min: 0,
+            overtime_authorized_min: 0,
+            overtime_exceeds_cap: false,
+            adjustment_reason: null,
+          };
+      const slots = isToday
+        ? structuredClone(state.calendar_slots)
+        : state.calendar_slots.filter((s) => s.start_at.startsWith(workdayDate));
+      const blocks = isToday
+        ? structuredClone(state.blocks)
+        : buildDeterministicBlocks(workdayDate, state.settings, slots, []);
+      return {
+        workday_date: workdayDate,
+        is_today: isToday,
+        is_workday: isWorkday,
+        is_holiday: isHoliday,
+        holiday_name: holiday?.name ?? timeOff?.label ?? null,
+        time_off_kind: timeOff?.kind ?? null,
+        session,
+        calendar_slots: slots,
+        blocks,
+      };
+    },
+    async getWorkdayMap(yearMonth) {
+      const [yStr, mStr] = yearMonth.split('-');
+      const year = Number(yStr) || 2026;
+      const month = Number(mStr) || 1;
+      const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      const workdays = state.settings.workdays_csv
+        .split(',')
+        .map((n) => Number(n.trim()))
+        .filter((n) => Number.isFinite(n));
+      const recordedDates = [
+        ...inMemorySessionsByDate.keys(),
+        ...(state.session.clock_in_at || state.session.actual_work_min > 0
+          ? [state.workday_date]
+          : []),
+      ].sort();
+      const effectiveStart = inMemoryTrackingStartDate ?? recordedDates[0] ?? state.workday_date;
+      const days: WorkdayMapDay[] = [];
+      let workedDays = 0;
+      let missingPunchDays = 0;
+      let timeOffDays = 0;
+      let monthBalanceMin = 0;
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        const dateStr = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const d = new Date(`${dateStr}T12:00:00Z`);
+        const jsDay = d.getUTCDay();
+        const weekday = jsDay === 0 ? 7 : jsDay;
+        const isWorkday = workdays.includes(weekday);
+        const timeOff = inMemoryTimeOff.find(
+          (entry) => dateStr >= entry.start_date && dateStr <= entry.end_date,
+        );
+        const holiday = holidays.find((h) => h.date === dateStr);
+        const sess =
+          dateStr === state.workday_date ? state.session : inMemorySessionsByDate.get(dateStr);
+        const hasPunch = Boolean(
+          sess && (sess.clock_in_at || sess.actual_work_min > 0 || sess.adjustment_reason),
+        );
+        let status: WorkdayCellStatus;
+        let label: string | null = null;
+        let targetWork = isWorkday && !holiday && !timeOff ? computeTargetWorkMin(state.settings) : 0;
+        const workedMin = hasPunch && sess ? sess.actual_work_min : 0;
+        let balanceMin = hasPunch && sess ? sess.balance_min : 0;
+        if (timeOff) {
+          status = timeOff.kind;
+          label = timeOff.label;
+          targetWork = 0;
+          timeOffDays += 1;
+        } else if (holiday) {
+          status = 'holiday';
+          label = holiday.name;
+          targetWork = 0;
+          timeOffDays += 1;
+        } else if (dateStr > state.workday_date) {
+          status = isWorkday ? 'future' : 'weekend';
+        } else if (hasPunch && sess) {
+          workedDays += 1;
+          monthBalanceMin += sess.balance_min;
+          if (dateStr === state.workday_date && sess.status !== 'ended') {
+            status = 'in_progress';
+          } else if (sess.balance_min > 0) {
+            status = 'overtime';
+          } else if (sess.balance_min < 0) {
+            status = 'deficit';
+          } else {
+            status = 'on_target';
+          }
+        } else if (!isWorkday) {
+          status = 'weekend';
+        } else if (dateStr < effectiveStart) {
+          status = 'pre_tracking';
+        } else if (dateStr === state.workday_date) {
+          status = 'in_progress';
+          balanceMin = 0;
+        } else {
+          status = 'missing_punch';
+          missingPunchDays += 1;
+        }
+        days.push({
+          workday_date: dateStr,
+          day_of_month: day,
+          weekday,
+          status,
+          label,
+          worked_min: workedMin,
+          target_work_min: targetWork,
+          balance_min: balanceMin,
+          adjusted: Boolean(sess?.adjustment_reason),
+          meeting_count: state.calendar_slots.filter((s) => s.start_at.startsWith(dateStr)).length,
+        });
+      }
+      return {
+        year_month: yearMonth,
+        effective_start_date: effectiveStart,
+        tracking_start_date: inMemoryTrackingStartDate,
+        worked_days: workedDays,
+        missing_punch_days: missingPunchDays,
+        time_off_days: timeOffDays,
+        month_balance_min: monthBalanceMin,
+        days,
+      };
+    },
+    async setTrackingStartDate(date) {
+      inMemoryTrackingStartDate = date;
+      const ym = (date ?? state.workday_date).slice(0, 7);
+      return this.getWorkdayMap(ym);
     },
     async onEvent(eventName, handler) {
       let set = listeners.get(eventName);
