@@ -697,3 +697,110 @@ test.describe('Cadence v0.3.0 E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test.describe('Cadence v0.4.0 E2E', () => {
+  test('14. opens AdjustTimecardModal from TimecardCard, edits punches and reason, and verifies Adjusted badge with zero errors', async ({
+    page,
+  }) => {
+    // Arrange
+    const consoleErrors: string[] = [];
+    const failedUrls: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} [${msg.location().url}]`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) failedUrls.push(`${res.status()} ${res.url()}`);
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+
+    // Act — open AdjustTimecardModal, edit punches + reason, and save
+    await page.getByTestId('timecard-adjust-btn').click();
+    const adjustDialog = page.getByTestId('adjust-timecard-modal');
+    await adjustDialog.waitFor({ state: 'visible' });
+
+    await adjustDialog.getByLabel('Clock In').fill('08:30');
+    await adjustDialog.getByLabel('Lunch Out').fill('12:00');
+    await adjustDialog.getByLabel('Lunch In').fill('13:00');
+    await adjustDialog.getByLabel('Clock Out').fill('18:00');
+    await adjustDialog.getByLabel('Reason (optional)').fill('E2E retroactive standup fix');
+    await adjustDialog.getByRole('button', { name: 'Save Adjustment' }).click();
+    await adjustDialog.waitFor({ state: 'hidden' });
+
+    const adjustedBadge = page.getByTestId('timecard-adjusted-badge');
+    const balancePill = page.getByTestId('hour-balance-pill');
+
+    // Assert
+    await expect(adjustedBadge).toBeVisible();
+    await expect(adjustedBadge).toHaveText('Adjusted');
+    await expect(adjustedBadge).toHaveAttribute('title', 'E2E retroactive standup fix');
+    await expect(balancePill).toContainText('+30m');
+    expect(failedUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('15. manages Vacation range and Day Off in Settings -> Holidays and checks Preferences -> Check for updates with zero errors', async ({
+    page,
+  }) => {
+    // Arrange
+    const consoleErrors: string[] = [];
+    const failedUrls: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} [${msg.location().url}]`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) failedUrls.push(`${res.status()} ${res.url()}`);
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+
+    // Act — open Settings -> Holidays tab and add Vacation range + Day Off
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
+    await settingsDialog.waitFor({ state: 'visible' });
+    await settingsDialog.getByRole('tab', { name: 'Holidays' }).click();
+
+    await settingsDialog.getByLabel('Kind').selectOption('vacation');
+    await settingsDialog.getByLabel('Start Date').fill('2026-07-01');
+    await settingsDialog.getByLabel('End Date').fill('2026-07-10');
+    await settingsDialog.getByLabel('Label').fill('Summer Vacation');
+    await settingsDialog.getByTestId('add-time-off-btn').click();
+    const timeOffList = settingsDialog.getByTestId('time-off-list');
+    await timeOffList.getByText('Summer Vacation').waitFor({ state: 'visible' });
+
+    await settingsDialog.getByLabel('Kind').selectOption('day_off');
+    await settingsDialog.getByLabel('Start Date').fill('2026-08-14');
+    await settingsDialog.getByLabel('Label').fill('Personal Day Off');
+    await settingsDialog.getByTestId('add-time-off-btn').click();
+    await timeOffList.getByText('Personal Day Off').waitFor({ state: 'visible' });
+
+    // Delete the Day Off entry
+    await settingsDialog.getByRole('button', { name: 'Delete Personal Day Off' }).click();
+    await timeOffList.getByText('Personal Day Off').waitFor({ state: 'hidden' });
+    const remainingTimeOffText = (await timeOffList.textContent()) ?? '';
+
+    // Switch to Desktop & Shortcuts tab and trigger Check for updates
+    await settingsDialog.getByRole('tab', { name: 'Desktop & Shortcuts' }).click();
+    await settingsDialog.getByTestId('check-updates-btn').click();
+    const updateStatus = settingsDialog.getByTestId('update-check-status');
+    await updateStatus.waitFor({ state: 'visible' });
+
+    // Assert
+    expect(remainingTimeOffText).toContain('Summer Vacation');
+    expect(remainingTimeOffText).toContain('2026-07-01 → 2026-07-10');
+    expect(remainingTimeOffText).not.toContain('Personal Day Off');
+    await expect(updateStatus).toBeVisible();
+    expect(failedUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+});
