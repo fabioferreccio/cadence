@@ -42,10 +42,11 @@ pub use holidays::{
     HolidaySource,
 };
 pub use reports::{
-    build_daily_report, build_monthly_report, compute_wellness_pct, export_daily_csv,
-    export_daily_markdown, export_monthly_csv, export_monthly_markdown, neutralize_csv_cell,
-    ActivityCategory, DailyActivityRow, DailyReport, MonthlyReport, MonthlyReportRow,
-    ReportExportPayload, TimeSplit, WellnessSnapshot,
+    build_daily_report, build_monthly_report, build_workday_map, compute_wellness_pct,
+    export_daily_csv, export_daily_markdown, export_monthly_csv, export_monthly_markdown,
+    neutralize_csv_cell, ActivityCategory, DailyActivityRow, DailyReport, MonthlyReport,
+    MonthlyReportRow, ReportExportPayload, TimeOffRange, TimeSplit, WellnessSnapshot,
+    WorkdayCellStatus, WorkdayMap, WorkdayMapDay,
 };
 pub use scheduler::{
     build_deterministic_schedule, BlockSource, BlockStatus, BlockType, BoundaryHint, CalendarSlot,

@@ -1,11 +1,11 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, Local, Utc};
 
 use crate::application::ports::ClockPort;
 
-/// Production monotonic + UTC wall clock backed by `std::time::Instant` and `chrono::Utc`.
+/// Production monotonic + UTC/local wall clock backed by `std::time::Instant`, `chrono::Utc`, and `chrono::Local`.
 pub struct SystemClock {
     origin: Instant,
 }
@@ -29,6 +29,10 @@ impl ClockPort for SystemClock {
         Utc::now()
     }
 
+    fn local_wall_now(&self) -> DateTime<Utc> {
+        Local::now().naive_local().and_utc()
+    }
+
     fn monotonic_secs(&self) -> u64 {
         self.origin.elapsed().as_secs()
     }
@@ -38,6 +42,7 @@ impl ClockPort for SystemClock {
 struct FakeClockState {
     now_utc: DateTime<Utc>,
     monotonic_secs: u64,
+    local_offset_min: i64,
 }
 
 /// Deterministic fake clock for tests (supports independent wall and monotonic advancement
@@ -53,8 +58,16 @@ impl FakeClock {
             state: Arc::new(Mutex::new(FakeClockState {
                 now_utc: initial_utc,
                 monotonic_secs: 0,
+                local_offset_min: 0,
             })),
         }
+    }
+
+    pub fn with_local_offset_min(self, offset_min: i64) -> Self {
+        if let Ok(mut s) = self.state.lock() {
+            s.local_offset_min = offset_min;
+        }
+        self
     }
 
     pub fn advance(&self, seconds: i64) {
@@ -90,6 +103,13 @@ impl ClockPort for FakeClock {
         self.state
             .lock()
             .map(|s| s.now_utc)
+            .unwrap_or_else(|_| Utc::now())
+    }
+
+    fn local_wall_now(&self) -> DateTime<Utc> {
+        self.state
+            .lock()
+            .map(|s| s.now_utc + Duration::minutes(s.local_offset_min))
             .unwrap_or_else(|_| Utc::now())
     }
 

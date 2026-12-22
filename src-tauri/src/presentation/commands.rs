@@ -6,19 +6,20 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::application::dto::{
     AccountDto, AdjustTimecardInput, BackupImportResult, BootstrapState, CalendarSlotDto,
-    ConnectIcsInput, ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DeliveryResultDto,
-    DemandItemDto, DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft, LocalEventDraft,
-    MonitorRectDto, RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto, SaveTimeOffInput,
-    ScheduleBlockDto, SyncStatusEvent, TaskCorrelationDto, TaskItemDto, TaskTriageResultDto,
-    TimeOffEntryDto, TimecardUpdatedEvent, TimerSnapshotDto, TimerTickEvent, UpdateCheckResultDto,
-    WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
+    ConnectIcsInput, ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DayOverviewDto,
+    DeliveryResultDto, DemandItemDto, DemandReplyDraftsDto, DndStateDto,
+    ExternalCalendarEventDraft, LocalEventDraft, MonitorRectDto, RebalanceResult,
+    RsvpCalendarInput, RsvpCalendarResultDto, SaveTimeOffInput, ScheduleBlockDto, SyncStatusEvent,
+    TaskCorrelationDto, TaskItemDto, TaskTriageResultDto, TimeOffEntryDto, TimecardUpdatedEvent,
+    TimerSnapshotDto, TimerTickEvent, UpdateCheckResultDto, WellnessDailyLogDto, WidgetBoundsDto,
+    WorkdaySessionDto,
 };
 use crate::application::error::AppError;
 use crate::application::services::CadenceAppService;
 use crate::domain::{
     AiAgentSkill, BackupScope, DailyReport, DemandStatus, Holiday, HolidayScope, ImportMode,
     LocalAiConfig, LocalAiHealth, MonthlyReport, ReportExportPayload, SleepGapResolution,
-    TimecardPunch, TimerAction, WorkdaySettings,
+    TimecardPunch, TimerAction, WorkdayMap, WorkdaySettings,
 };
 use crate::infrastructure::adapters::google_calendar::{
     GOOGLE_AUTH_ENDPOINT, GOOGLE_CALENDAR_READONLY_SCOPE, GOOGLE_TOKEN_ENDPOINT,
@@ -126,6 +127,16 @@ pub fn punch_timecard(
     let session = service.punch_timecard(punch).map_err(CommandError::from)?;
     let event = service.build_timecard_updated_event(&session);
     emit_timecard_updated(&app, &event);
+    emit_schedule_updated(&app, &session.workday_date);
+    if let Ok(snap) = service.current_timer_snapshot() {
+        emit_timer_tick(&app, &TimerTickEvent::from(&snap));
+        if let Ok(dnd) = service.get_dnd_state() {
+            update_tray_state(&app, &snap, &dnd);
+        }
+    }
+    if punch == TimecardPunch::ClockOut {
+        apply_mini_widget_visibility(&app, false);
+    }
     Ok(session)
 }
 
@@ -827,5 +838,35 @@ pub async fn check_for_updates(
     service
         .check_for_updates()
         .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn get_day_overview(
+    service: State<'_, SharedService>,
+    workday_date: String,
+) -> Result<DayOverviewDto, CommandError> {
+    service
+        .get_day_overview(&workday_date)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn get_workday_map(
+    service: State<'_, SharedService>,
+    year_month: String,
+) -> Result<WorkdayMap, CommandError> {
+    service
+        .get_workday_map(&year_month)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn set_tracking_start_date(
+    service: State<'_, SharedService>,
+    date: Option<String>,
+) -> Result<WorkdayMap, CommandError> {
+    service
+        .set_tracking_start_date(date)
         .map_err(CommandError::from)
 }

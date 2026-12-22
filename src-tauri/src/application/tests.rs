@@ -851,14 +851,14 @@ fn v040_adjust_timecard_and_time_off_zero_target_and_suppress_alerts() {
     let svc = build_service(clock, secrets, empty.clone(), empty);
     let today = svc.clock().today_date(); // 2026-05-11
 
-    // Act: retroactive adjustment for yesterday (2026-05-10)
+    // Act: retroactive adjustment for previous Friday (2026-05-08)
     let adjusted = svc
         .adjust_timecard(AdjustTimecardInput {
-            workday_date: "2026-05-10".to_string(),
-            clock_in: Some("2026-05-10T09:00:00Z".to_string()),
-            lunch_out: Some("2026-05-10T12:00:00Z".to_string()),
-            lunch_in: Some("2026-05-10T13:00:00Z".to_string()),
-            clock_out: Some("2026-05-10T18:00:00Z".to_string()),
+            workday_date: "2026-05-08".to_string(),
+            clock_in: Some("2026-05-08T09:00:00Z".to_string()),
+            lunch_out: Some("2026-05-08T12:00:00Z".to_string()),
+            lunch_in: Some("2026-05-08T13:00:00Z".to_string()),
+            clock_out: Some("2026-05-08T18:00:00Z".to_string()),
             reason: Some("Forgot to punch out".to_string()),
         })
         .expect("adjust_timecard succeeds");
@@ -903,4 +903,163 @@ fn v040_adjust_timecard_and_time_off_zero_target_and_suppress_alerts() {
         .iter()
         .any(|r| r.workday_date == today && r.target_work_min == 0));
     assert!(after_delete.is_empty());
+}
+
+#[test]
+fn v050_local_wall_clock_brazil_offset_computes_expected_exit() {
+    // Arrange: 11:47 UTC with -180 min offset (-03:00 Brazil) => 08:47 local wall clock.
+    let clock = Arc::new(FakeClock::new(utc(11, 47, 0)).with_local_offset_min(-180));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let empty = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let svc = build_service(clock, secrets, empty.clone(), empty);
+    let mut settings = svc.get_bootstrap_state().expect("boot").settings;
+    // 08:30 -> 17:54 with 60m lunch => 504m target work (8h24m) + 60m lunch = 9h24m span.
+    settings.start_time = "08:30".to_string();
+    settings.end_time = "17:54".to_string();
+    settings.lunch_duration_min = 60;
+    svc.save_settings(settings).expect("save_settings");
+
+    // Act
+    let session = svc
+        .punch_timecard(TimecardPunch::ClockIn)
+        .expect("clock in");
+
+    // Assert: 08:47 + 9h24m = 18:11
+    assert_eq!(session.clock_in_at.as_deref(), Some("2026-05-11T08:47:00Z"));
+    assert_eq!(
+        session.expected_exit_at.as_deref(),
+        Some("2026-05-11T18:11:00Z")
+    );
+}
+
+#[test]
+fn v050_clock_in_auto_orchestrates_timer_and_live_worked_min() {
+    // Arrange
+    let clock = Arc::new(FakeClock::new(utc(9, 30, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let empty = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let svc = build_service(clock.clone(), secrets, empty.clone(), empty);
+
+    // Act: ClockIn auto-starts the next planned focus block
+    let _ = svc
+        .punch_timecard(TimecardPunch::ClockIn)
+        .expect("clock in");
+    let after_clock_in = svc.get_bootstrap_state().expect("boot after clock in");
+
+    // Advance 15 minutes and tick to trigger minute-change timecard_updated
+    clock.advance(15 * 60);
+    let tick_res = svc.tick().expect("tick");
+    let after_15m = svc.get_bootstrap_state().expect("boot after 15m");
+
+    // Assert
+    assert_eq!(
+        after_clock_in.timer.state,
+        crate::domain::TimerRunState::Running
+    );
+    assert!(tick_res.timecard_updated.is_some());
+    assert_eq!(after_15m.session.actual_work_min, 15);
+}
+
+#[test]
+fn v050_adjust_timecard_accepts_hh_mm_and_zero_target_on_weekend() {
+    // Arrange
+    let clock = Arc::new(FakeClock::new(utc(10, 0, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let empty = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let svc = build_service(clock, secrets, empty.clone(), empty);
+
+    // Act: HH:MM on Friday 2026-05-08 and HH:MM on Saturday 2026-05-09 (weekend)
+    let fri = svc
+        .adjust_timecard(crate::application::dto::AdjustTimecardInput {
+            workday_date: "2026-05-08".to_string(),
+            clock_in: Some("09:00".to_string()),
+            lunch_out: Some("12:00".to_string()),
+            lunch_in: Some("13:00".to_string()),
+            clock_out: Some("18:00".to_string()),
+            reason: Some("Manual HH:MM".to_string()),
+        })
+        .expect("friday adjust");
+    let sat = svc
+        .adjust_timecard(crate::application::dto::AdjustTimecardInput {
+            workday_date: "2026-05-09".to_string(),
+            clock_in: Some("10:00".to_string()),
+            lunch_out: None,
+            lunch_in: None,
+            clock_out: Some("12:00".to_string()),
+            reason: Some("Weekend deploy".to_string()),
+        })
+        .expect("saturday adjust");
+
+    // Assert
+    assert_eq!(fri.actual_work_min, 480);
+    assert_eq!(fri.target_work_min, 480);
+    assert_eq!(fri.balance_min, 0);
+    assert_eq!(sat.target_work_min, 0);
+    assert_eq!(sat.actual_work_min, 120);
+    assert_eq!(sat.balance_min, 120);
+}
+
+#[test]
+fn v050_workday_map_mid_month_start_and_missing_punch() {
+    // Arrange: Today is Monday 2026-05-11
+    let clock = Arc::new(FakeClock::new(utc(10, 0, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let empty = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let svc = build_service(clock, secrets, empty.clone(), empty);
+
+    // Act: Set tracking start date to Wednesday 2026-05-06
+    let map = svc
+        .set_tracking_start_date(Some("2026-05-06".to_string()))
+        .expect("set_tracking_start_date");
+
+    // Assert: 2026-05-05 (Tue) is PreTracking; 2026-05-06 (Wed), 07 (Thu), 08 (Fri) are MissingPunch
+    let day5 = map
+        .days
+        .iter()
+        .find(|d| d.workday_date == "2026-05-05")
+        .unwrap();
+    let day6 = map
+        .days
+        .iter()
+        .find(|d| d.workday_date == "2026-05-06")
+        .unwrap();
+    assert_eq!(map.effective_start_date, "2026-05-06");
+    assert_eq!(day5.status, crate::domain::WorkdayCellStatus::PreTracking);
+    assert_eq!(day6.status, crate::domain::WorkdayCellStatus::MissingPunch);
+    assert_eq!(map.missing_punch_days, 3);
+}
+
+#[test]
+fn v050_tick_dnd_cache_invalidation_on_manual_dnd() {
+    // Arrange
+    let clock = Arc::new(FakeClock::new(utc(10, 0, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let empty = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let svc = build_service(clock.clone(), secrets, empty.clone(), empty);
+
+    // Act: Prime cache via tick(), then toggle manual DND within 15s TTL and tick() again
+    let t1 = svc.tick().expect("tick 1");
+    let _ = svc.set_manual_dnd(true).expect("set_manual_dnd");
+    clock.advance(2);
+    let t2 = svc.tick().expect("tick 2");
+
+    // Assert
+    assert!(!t1.dnd.active);
+    assert!(t2.dnd.active);
+    assert!(t2.dnd.manual_enabled);
 }

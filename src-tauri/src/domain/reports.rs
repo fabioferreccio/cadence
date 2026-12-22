@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
+use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::error::DomainError;
 use crate::domain::holidays::{validate_iso_date, validate_year_month, Holiday};
 use crate::domain::scheduler::{BlockStatus, BlockType, ScheduleBlock};
 use crate::domain::settings::WorkdaySettings;
-use crate::domain::timecard::WorkdaySession;
+use crate::domain::timecard::{WorkdaySession, WorkdayStatus};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -525,4 +526,239 @@ pub fn export_monthly_markdown(report: &MonthlyReport) -> ReportExportPayload {
         mime_type: "text/markdown;charset=utf-8".to_string(),
         content: lines.join("\n"),
     }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkdayCellStatus {
+    PreTracking,
+    Future,
+    Holiday,
+    Vacation,
+    DayOff,
+    Weekend,
+    MissingPunch,
+    OnTarget,
+    Overtime,
+    Deficit,
+    InProgress,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkdayMapDay {
+    pub workday_date: String,
+    pub day_of_month: u32,
+    pub weekday: u8, // 1=Mon .. 7=Sun
+    pub status: WorkdayCellStatus,
+    pub label: Option<String>,
+    pub worked_min: i64,
+    pub target_work_min: i64,
+    pub balance_min: i64,
+    pub adjusted: bool,
+    pub meeting_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkdayMap {
+    pub year_month: String,
+    pub effective_start_date: String,
+    pub tracking_start_date: Option<String>,
+    pub worked_days: usize,
+    pub missing_punch_days: usize,
+    pub time_off_days: usize,
+    pub month_balance_min: i64,
+    pub days: Vec<WorkdayMapDay>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimeOffRange {
+    pub kind: String, // "vacation" | "day_off"
+    pub start_date: String,
+    pub end_date: String,
+    pub label: String,
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    let (next_year, next_month) = if month == 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
+    };
+    NaiveDate::from_ymd_opt(next_year, next_month, 1)
+        .and_then(|d| d.pred_opt())
+        .map(|d| d.day())
+        .unwrap_or(30)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_workday_map(
+    year_month: &str,
+    today_date: &str,
+    tracking_start_date: Option<&str>,
+    first_recorded_date: Option<&str>,
+    settings: &WorkdaySettings,
+    sessions: &[WorkdaySession],
+    holidays: &[Holiday],
+    time_offs: &[TimeOffRange],
+    meeting_counts: &BTreeMap<String, usize>,
+) -> Result<WorkdayMap, DomainError> {
+    validate_year_month(year_month)?;
+    validate_iso_date(today_date)?;
+
+    let year: i32 = year_month[0..4].parse().unwrap_or(2026);
+    let month: u32 = year_month[5..7].parse().unwrap_or(1);
+    let total_days = days_in_month(year, month);
+
+    let effective_start_date = tracking_start_date
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(first_recorded_date)
+        .unwrap_or(today_date)
+        .to_string();
+
+    let mut session_map: BTreeMap<&str, &WorkdaySession> = BTreeMap::new();
+    for s in sessions {
+        session_map.insert(s.workday_date.as_str(), s);
+    }
+
+    let mut days = Vec::with_capacity(total_days as usize);
+    let mut worked_days = 0usize;
+    let mut missing_punch_days = 0usize;
+    let mut time_off_days = 0usize;
+    let mut month_balance_min = 0i64;
+
+    for day in 1..=total_days {
+        let Some(date) = NaiveDate::from_ymd_opt(year, month, day) else {
+            continue;
+        };
+        let date_str = date.format("%Y-%m-%d").to_string();
+        let weekday = date.weekday().number_from_monday() as u8;
+        let is_workday = settings.is_workday(weekday);
+        let session = session_map.get(date_str.as_str()).copied();
+        let holiday = pick_holiday_for_date(holidays, &date_str);
+        let time_off = time_offs.iter().find(|t| {
+            date_str.as_str() >= t.start_date.as_str() && date_str.as_str() <= t.end_date.as_str()
+        });
+        let meeting_count = *meeting_counts.get(&date_str).unwrap_or(&0);
+
+        let has_punch = session
+            .map(|s| s.clock_in_at.is_some() || s.actual_work_min > 0)
+            .unwrap_or(false);
+        let adjusted = session.and_then(|s| s.adjustment_reason.as_ref()).is_some();
+
+        let is_future = date_str.as_str() > today_date;
+        let is_today = date_str.as_str() == today_date;
+        let is_pre_tracking = date_str.as_str() < effective_start_date.as_str();
+
+        let (status, label, worked_min, target_work_min, balance_min) = if let Some(h) = holiday {
+            let worked = session.map(|s| s.actual_work_min).unwrap_or(0);
+            if has_punch {
+                worked_days += 1;
+                month_balance_min += worked;
+            } else {
+                time_off_days += 1;
+            }
+            (
+                WorkdayCellStatus::Holiday,
+                Some(h.name.clone()),
+                worked,
+                0,
+                worked,
+            )
+        } else if let Some(to) = time_off {
+            let worked = session.map(|s| s.actual_work_min).unwrap_or(0);
+            if has_punch {
+                worked_days += 1;
+                month_balance_min += worked;
+            } else {
+                time_off_days += 1;
+            }
+            let st = if to.kind == "vacation" {
+                WorkdayCellStatus::Vacation
+            } else {
+                WorkdayCellStatus::DayOff
+            };
+            (st, Some(to.label.clone()), worked, 0, worked)
+        } else if !is_workday {
+            let worked = session.map(|s| s.actual_work_min).unwrap_or(0);
+            if has_punch {
+                worked_days += 1;
+                month_balance_min += worked;
+            }
+            (WorkdayCellStatus::Weekend, None, worked, 0, worked)
+        } else if is_future {
+            (
+                WorkdayCellStatus::Future,
+                None,
+                0,
+                settings.target_work_min(),
+                0,
+            )
+        } else if has_punch {
+            let s = session.unwrap();
+            let worked = s.actual_work_min;
+            let target = s.target_work_min;
+            let balance = worked - target;
+            worked_days += 1;
+            if is_today && matches!(s.status, WorkdayStatus::Working | WorkdayStatus::Lunch) {
+                (WorkdayCellStatus::InProgress, None, worked, target, balance)
+            } else {
+                month_balance_min += balance;
+                let st = if balance > 15 {
+                    WorkdayCellStatus::Overtime
+                } else if balance < -15 {
+                    WorkdayCellStatus::Deficit
+                } else {
+                    WorkdayCellStatus::OnTarget
+                };
+                (st, None, worked, target, balance)
+            }
+        } else if is_today {
+            (
+                WorkdayCellStatus::InProgress,
+                None,
+                0,
+                settings.target_work_min(),
+                0,
+            )
+        } else if is_pre_tracking {
+            (WorkdayCellStatus::PreTracking, None, 0, 0, 0)
+        } else {
+            missing_punch_days += 1;
+            (
+                WorkdayCellStatus::MissingPunch,
+                None,
+                0,
+                settings.target_work_min(),
+                0,
+            )
+        };
+
+        days.push(WorkdayMapDay {
+            workday_date: date_str,
+            day_of_month: day,
+            weekday,
+            status,
+            label,
+            worked_min,
+            target_work_min,
+            balance_min,
+            adjusted,
+            meeting_count,
+        });
+    }
+
+    Ok(WorkdayMap {
+        year_month: year_month.to_string(),
+        effective_start_date,
+        tracking_start_date: tracking_start_date
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned),
+        worked_days,
+        missing_punch_days,
+        time_off_days,
+        month_balance_min,
+        days,
+    })
 }

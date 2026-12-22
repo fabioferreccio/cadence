@@ -15,9 +15,12 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// Authoritative clock abstraction supporting deterministic fake clocks in tests.
 pub trait ClockPort: Send + Sync {
     fn now_utc(&self) -> DateTime<Utc>;
+    fn local_wall_now(&self) -> DateTime<Utc> {
+        self.now_utc()
+    }
     fn monotonic_secs(&self) -> u64;
     fn today_date(&self) -> String {
-        self.now_utc().format("%Y-%m-%d").to_string()
+        self.local_wall_now().format("%Y-%m-%d").to_string()
     }
 }
 

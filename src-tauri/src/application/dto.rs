@@ -606,6 +606,7 @@ pub fn settings_from_record(r: SettingsRecord) -> WorkdaySettings {
         widget_fade_idle: r.widget_fade_idle,
         theme: ThemeMode::from_str(&r.theme).unwrap_or(ThemeMode::System),
         locale: Locale::from_str(&r.locale).unwrap_or(Locale::PtBr),
+        auto_orchestrate_workday: r.auto_orchestrate_workday,
     }
 }
 
@@ -637,7 +638,7 @@ pub fn settings_to_record(s: &WorkdaySettings) -> SettingsRecord {
         widget_fade_idle: s.widget_fade_idle,
         theme: s.theme.as_str().to_string(),
         locale: s.locale.as_str().to_string(),
-        auto_orchestrate_workday: true,
+        auto_orchestrate_workday: s.auto_orchestrate_workday,
     }
 }
 
@@ -959,4 +960,19 @@ pub struct UpdateCheckResultDto {
     pub update_available: bool,
     pub release_url: Option<String>,
     pub release_notes: Option<String>,
+}
+
+// --- v0.5.0 Multi-Day Overview DTO ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DayOverviewDto {
+    pub workday_date: String,
+    pub is_today: bool,
+    pub is_workday: bool,
+    pub is_holiday: bool,
+    pub holiday_name: Option<String>,
+    pub time_off_kind: Option<String>,
+    pub session: WorkdaySessionDto,
+    pub calendar_slots: Vec<CalendarSlotDto>,
+    pub blocks: Vec<ScheduleBlockDto>,
 }

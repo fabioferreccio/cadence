@@ -80,6 +80,10 @@ impl FromStr for ThemeMode {
     }
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct WorkdaySettings {
@@ -109,6 +113,8 @@ pub struct WorkdaySettings {
     pub widget_fade_idle: bool,
     pub theme: ThemeMode,
     pub locale: Locale,
+    #[serde(default = "default_true")]
+    pub auto_orchestrate_workday: bool,
 }
 
 impl Default for WorkdaySettings {
@@ -140,6 +146,7 @@ impl Default for WorkdaySettings {
             widget_fade_idle: true,
             theme: ThemeMode::System,
             locale: Locale::PtBr,
+            auto_orchestrate_workday: true,
         }
     }
 }
@@ -317,5 +324,12 @@ impl WorkdaySettings {
         let end = parse_hh_mm("end_time", &self.end_time).unwrap_or(18 * 60);
         let span = (end - start).max(0);
         (span - self.lunch_duration_min).max(0)
+    }
+
+    /// Returns true if the given ISO weekday (`1 = Mon ..= 7 = Sun`) is configured as a workday.
+    pub fn is_workday(&self, iso_weekday: u8) -> bool {
+        validate_workdays_csv(&self.workdays_csv)
+            .map(|days| days.contains(&iso_weekday))
+            .unwrap_or((1..=5).contains(&iso_weekday))
     }
 }

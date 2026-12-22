@@ -121,6 +121,27 @@ impl WorkdaySession {
         }
     }
 
+    pub fn live_worked_min(&self, now_wall: DateTime<Utc>) -> i64 {
+        match self.status {
+            WorkdayStatus::Working => {
+                if let Some(clock_in) = self.clock_in_at {
+                    let elapsed = (now_wall - clock_in).num_minutes().max(0);
+                    (elapsed - self.lunch_actual_min).max(0)
+                } else {
+                    self.actual_work_min
+                }
+            }
+            WorkdayStatus::Lunch => {
+                if let (Some(clock_in), Some(lunch_out)) = (self.clock_in_at, self.lunch_out_at) {
+                    (lunch_out - clock_in).num_minutes().max(0)
+                } else {
+                    self.actual_work_min
+                }
+            }
+            WorkdayStatus::NotStarted | WorkdayStatus::Ended => self.actual_work_min,
+        }
+    }
+
     pub fn recompute_expected_exit(&mut self, settings: &WorkdaySettings) {
         let overrun = self.lunch_delta_min.max(0);
         if let Some(clock_in) = self.clock_in_at {

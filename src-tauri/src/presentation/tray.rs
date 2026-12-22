@@ -1,3 +1,5 @@
+use std::sync::{Mutex, OnceLock};
+
 use tauri::image::Image;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -30,24 +32,49 @@ fn format_mm_ss(sec: u64) -> String {
     format!("{:02}:{:02}", sec / 60, sec % 60)
 }
 
-fn select_icon_bytes(timer: &TimerSnapshotDto, dnd: &DndStateDto) -> &'static [u8] {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrayIconKind {
+    Focus,
+    Wellness,
+    Meeting,
+    Idle,
+}
+
+#[derive(Default)]
+struct TrayRenderCache {
+    last_icon_kind: Option<TrayIconKind>,
+    last_tooltip: Option<String>,
+}
+
+static TRAY_CACHE: OnceLock<Mutex<TrayRenderCache>> = OnceLock::new();
+
+fn select_icon_kind(timer: &TimerSnapshotDto, dnd: &DndStateDto) -> TrayIconKind {
     if dnd.active {
-        return ICON_MEETING;
+        return TrayIconKind::Meeting;
     }
     if timer.state != TimerRunState::Running {
-        return ICON_IDLE;
+        return TrayIconKind::Idle;
     }
     match timer.active_block_type {
-        Some(BlockType::Pomodoro) | Some(BlockType::Triage) => ICON_FOCUS,
+        Some(BlockType::Pomodoro) | Some(BlockType::Triage) => TrayIconKind::Focus,
         Some(BlockType::ShortBreak)
         | Some(BlockType::LongBreak)
         | Some(BlockType::Water)
         | Some(BlockType::Stretch)
         | Some(BlockType::Lunch)
         | Some(BlockType::Coffee)
-        | Some(BlockType::Snack) => ICON_WELLNESS,
-        Some(BlockType::Meeting) => ICON_MEETING,
-        None => ICON_IDLE,
+        | Some(BlockType::Snack) => TrayIconKind::Wellness,
+        Some(BlockType::Meeting) => TrayIconKind::Meeting,
+        None => TrayIconKind::Idle,
+    }
+}
+
+fn icon_bytes_for_kind(kind: TrayIconKind) -> &'static [u8] {
+    match kind {
+        TrayIconKind::Focus => ICON_FOCUS,
+        TrayIconKind::Wellness => ICON_WELLNESS,
+        TrayIconKind::Meeting => ICON_MEETING,
+        TrayIconKind::Idle => ICON_IDLE,
     }
 }
 
@@ -68,9 +95,32 @@ pub fn format_tray_tooltip(timer: &TimerSnapshotDto, dnd: &DndStateDto) -> Strin
 }
 
 pub fn update_tray_state(app: &AppHandle, timer: &TimerSnapshotDto, dnd: &DndStateDto) {
-    if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_tooltip(Some(format_tray_tooltip(timer, dnd)));
-        if let Ok(img) = Image::from_bytes(select_icon_bytes(timer, dnd)) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    let next_kind = select_icon_kind(timer, dnd);
+    let next_tooltip = format_tray_tooltip(timer, dnd);
+
+    let cache = TRAY_CACHE.get_or_init(|| Mutex::new(TrayRenderCache::default()));
+    let (tooltip_changed, icon_changed) = if let Ok(mut guard) = cache.lock() {
+        let tc = guard.last_tooltip.as_deref() != Some(next_tooltip.as_str());
+        let ic = guard.last_icon_kind != Some(next_kind);
+        if tc {
+            guard.last_tooltip = Some(next_tooltip.clone());
+        }
+        if ic {
+            guard.last_icon_kind = Some(next_kind);
+        }
+        (tc, ic)
+    } else {
+        (true, true)
+    };
+
+    if tooltip_changed {
+        let _ = tray.set_tooltip(Some(next_tooltip));
+    }
+    if icon_changed {
+        if let Ok(img) = Image::from_bytes(icon_bytes_for_kind(next_kind)) {
             let _ = tray.set_icon(Some(img));
         }
     }

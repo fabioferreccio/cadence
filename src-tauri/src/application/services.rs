@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -15,12 +15,13 @@ use crate::application::dto::{
     settings_to_record, skill_from_record, skill_to_record, slot_from_record,
     wellness_snapshot_from_record, AccountAuthStatus, AccountDto, AccountProvider,
     AdjustTimecardInput, BackupImportResult, BootstrapState, CalendarSlotDto, ConnectIcsInput,
-    ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DeliveryResultDto, DemandItemDto,
-    DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft, LocalEventDraft, MonitorRectDto,
-    OvertimeLogDto, RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto, RuntimeMetricsDto,
-    SaveTimeOffInput, ScheduleBlockDto, SleepGapDetectedEvent, SyncStatusEvent, TaskCorrelationDto,
-    TaskItemDto, TaskTriageResultDto, TimeOffEntryDto, TimecardUpdatedEvent, TimerSnapshotDto,
-    TimerTickEvent, UpdateCheckResultDto, WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
+    ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DayOverviewDto, DeliveryResultDto,
+    DemandItemDto, DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft, LocalEventDraft,
+    MonitorRectDto, OvertimeLogDto, RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto,
+    RuntimeMetricsDto, SaveTimeOffInput, ScheduleBlockDto, SleepGapDetectedEvent, SyncStatusEvent,
+    TaskCorrelationDto, TaskItemDto, TaskTriageResultDto, TimeOffEntryDto, TimecardUpdatedEvent,
+    TimerSnapshotDto, TimerTickEvent, UpdateCheckResultDto, WellnessDailyLogDto, WidgetBoundsDto,
+    WorkdaySessionDto,
 };
 use crate::application::error::AppError;
 use crate::application::ports::{
@@ -29,18 +30,19 @@ use crate::application::ports::{
 };
 use crate::domain::{
     build_daily_report, build_default_skills, build_deterministic_schedule, build_monthly_report,
-    build_slack_drafter_prompt, build_task_triager_prompt, clamp_widget_position,
-    compute_dnd_state_with_holiday, correlate_tasks, draft_replies_deterministic, export_daily_csv,
-    export_daily_markdown, export_monthly_csv, export_monthly_markdown, format_hh_mm,
-    is_in_busy_meeting, parse_and_validate_backup, parse_hh_mm, plan_backup_import,
-    rank_tasks_deterministic, validate_country_code, validate_iso_date, validate_year_month,
-    AiAgentSkill, BackupBundle, BackupScope, BlockSource, BlockStatus, BlockType, CalendarSlot,
-    CalendarSlotStatus, DailyReport, DemandReplyOption, DemandStatus, DomainTask,
-    ExistingBackupState, Holiday, HolidayScope, HolidaySource, ImportMode, LocalAiConfig,
-    LocalAiHealth, MonthlyReport, PipelineStatus, RebalanceDisplacedBlock, RebalanceFreeSlot,
-    RebalanceMeeting, RebalanceRequest, ReportExportPayload, RsvpStatus, ScheduleBlock,
-    SleepGapResolution, TaskProviderKind, TaskRankItem, TaskStatus, TickOutcome, TimecardPunch,
-    TimerAction, TimerEngine, WorkdaySession, WorkdaySettings, BACKUP_APP_ID,
+    build_slack_drafter_prompt, build_task_triager_prompt, build_workday_map,
+    clamp_widget_position, compute_dnd_state_with_holiday, correlate_tasks,
+    draft_replies_deterministic, export_daily_csv, export_daily_markdown, export_monthly_csv,
+    export_monthly_markdown, format_hh_mm, is_in_busy_meeting, parse_and_validate_backup,
+    parse_hh_mm, plan_backup_import, rank_tasks_deterministic, validate_country_code,
+    validate_iso_date, validate_year_month, AiAgentSkill, BackupBundle, BackupScope, BlockSource,
+    BlockStatus, BlockType, CalendarSlot, CalendarSlotStatus, DailyReport, DemandReplyOption,
+    DemandStatus, DomainTask, ExistingBackupState, Holiday, HolidayScope, HolidaySource,
+    ImportMode, LocalAiConfig, LocalAiHealth, MonthlyReport, PipelineStatus,
+    RebalanceDisplacedBlock, RebalanceFreeSlot, RebalanceMeeting, RebalanceRequest,
+    ReportExportPayload, RsvpStatus, ScheduleBlock, SleepGapResolution, TaskProviderKind,
+    TaskRankItem, TaskStatus, TickOutcome, TimeOffRange, TimecardPunch, TimerAction, TimerEngine,
+    TimerRunState, WorkdayMap, WorkdaySession, WorkdaySettings, WorkdayStatus, BACKUP_APP_ID,
     BACKUP_SCHEMA_VERSION,
 };
 use crate::infrastructure::adapters::{
@@ -56,12 +58,16 @@ use crate::infrastructure::db::{
 
 const PREF_ONBOARDING_COMPLETED: &str = "onboarding_completed";
 const PREF_MANUAL_DND: &str = "manual_dnd";
+const PREF_TRACKING_START_DATE: &str = "tracking_start_date";
+const DND_CACHE_TTL_SECS: u64 = 15;
 
 struct RuntimeState {
     timer: TimerEngine,
     manual_dnd: bool,
     pending_sleep_gap: Option<SleepGapDetectedEvent>,
     local_ai_health: LocalAiHealth,
+    cached_dnd: Option<(u64, DndStateDto)>,
+    last_live_minute: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -69,6 +75,7 @@ pub struct ServiceTickResult {
     pub timer_event: Option<TimerTickEvent>,
     pub sleep_gap_event: Option<SleepGapDetectedEvent>,
     pub schedule_updated_date: Option<String>,
+    pub timecard_updated: Option<TimecardUpdatedEvent>,
     pub dnd: DndStateDto,
     pub timer_snapshot: TimerSnapshotDto,
 }
@@ -196,6 +203,8 @@ impl CadenceAppService {
                 manual_dnd,
                 pending_sleep_gap: None,
                 local_ai_health: initial_ai_health,
+                cached_dnd: None,
+                last_live_minute: None,
             }),
         };
 
@@ -321,7 +330,7 @@ impl CadenceAppService {
                 s
             }
         };
-        session.recompute_live(self.clock.now_utc(), settings);
+        session.recompute_live(self.clock.local_wall_now(), settings);
         Ok(session)
     }
 
@@ -426,6 +435,12 @@ impl CadenceAppService {
             .map(holiday_from_record))
     }
 
+    fn invalidate_dnd_cache(&self) {
+        if let Ok(mut rt) = self.runtime.lock() {
+            rt.cached_dnd = None;
+        }
+    }
+
     fn compute_dnd_now(
         &self,
         settings: &WorkdaySettings,
@@ -433,7 +448,7 @@ impl CadenceAppService {
     ) -> Result<DndStateDto, AppError> {
         let today = self.clock.today_date();
         let slots = self.list_slots_for_date(&today, false)?;
-        let in_busy = is_in_busy_meeting(&slots, self.clock.now_utc());
+        let in_busy = is_in_busy_meeting(&slots, self.clock.local_wall_now());
         let is_holiday_today = self
             .find_holiday_for_date(&today, &settings.country_code)?
             .is_some()
@@ -479,11 +494,9 @@ impl CadenceAppService {
             .into_iter()
             .map(|rec| self.account_dto(rec))
             .collect();
-        let calendar_slots: Vec<CalendarSlotDto> = self
-            .list_slots_for_date(&workday_date, true)?
-            .iter()
-            .map(CalendarSlotDto::from)
-            .collect();
+        let slots_domain = self.list_slots_for_date(&workday_date, true)?;
+        let calendar_slots: Vec<CalendarSlotDto> =
+            slots_domain.iter().map(CalendarSlotDto::from).collect();
         let blocks_domain = self.list_blocks_for_date(&workday_date)?;
         let blocks: Vec<ScheduleBlockDto> =
             blocks_domain.iter().map(ScheduleBlockDto::from).collect();
@@ -509,14 +522,33 @@ impl CadenceAppService {
             .or_else(|| today_time_off.map(|t| t.label));
         let local_ai_config = local_ai_config_from_record(self.local_ai_repo.get()?);
 
-        let dnd = self.compute_dnd_now(&settings, manual_dnd)?;
+        let now_wall = self.clock.local_wall_now();
+        let visible_slots: Vec<CalendarSlot> = slots_domain
+            .into_iter()
+            .filter(|s| !s.hidden_locally)
+            .collect();
+        let in_busy = is_in_busy_meeting(&visible_slots, now_wall);
+        let dnd = compute_dnd_state_with_holiday(
+            manual_dnd,
+            in_busy,
+            settings.auto_dnd_meetings,
+            is_holiday_today,
+        );
+        if let Ok(mut rt) = self.runtime.lock() {
+            rt.cached_dnd = Some((self.clock.monotonic_secs(), dnd.clone()));
+        }
         let version = env!("CARGO_PKG_VERSION");
+
+        let mut session_dto = WorkdaySessionDto::from(&session);
+        let live_worked = session.live_worked_min(now_wall);
+        session_dto.actual_work_min = live_worked;
+        session_dto.balance_min = live_worked - session.target_work_min;
 
         Ok(BootstrapState {
             workday_date,
             onboarding_completed,
             settings,
-            session: WorkdaySessionDto::from(&session),
+            session: session_dto,
             wellness: WellnessDailyLogDto::from(wellness),
             overtime_logs,
             accounts,
@@ -544,13 +576,14 @@ impl CadenceAppService {
 
         let today = self.clock.today_date();
         let mut session = self.ensure_today_session(&today, &settings)?;
-        session.recompute_live(self.clock.now_utc(), &settings);
+        session.recompute_live(self.clock.local_wall_now(), &settings);
         self.timecard_repo
             .upsert_session(&session_to_record(&session))?;
 
         let _ = self.ensure_today_wellness(&today, &settings)?;
         let blocks = self.rebuild_schedule_for_date(&today, &settings)?;
         self.load_initial_timer_block(&blocks)?;
+        self.invalidate_dnd_cache();
 
         self.get_bootstrap_state()
     }
@@ -571,13 +604,14 @@ impl CadenceAppService {
 
         let today = self.clock.today_date();
         let mut session = self.ensure_today_session(&today, &settings)?;
-        session.recompute_live(self.clock.now_utc(), &settings);
+        session.recompute_live(self.clock.local_wall_now(), &settings);
         self.timecard_repo
             .upsert_session(&session_to_record(&session))?;
 
         let _ = self.ensure_today_wellness(&today, &settings)?;
         let blocks = self.rebuild_schedule_for_date(&today, &settings)?;
         self.load_initial_timer_block(&blocks)?;
+        self.invalidate_dnd_cache();
 
         self.get_bootstrap_state()
     }
@@ -585,11 +619,119 @@ impl CadenceAppService {
     pub fn punch_timecard(&self, punch: TimecardPunch) -> Result<WorkdaySessionDto, AppError> {
         let today = self.clock.today_date();
         let settings = self.load_settings()?;
+        let now_wall = self.clock.local_wall_now();
+        let now_utc = self.clock.now_utc();
+        let mono = self.clock.monotonic_secs();
+
         let mut session = self.ensure_today_session(&today, &settings)?;
-        session.apply_punch(punch, self.clock.now_utc(), &settings)?;
+        session.apply_punch(punch, now_wall, &settings)?;
         self.timecard_repo
             .upsert_session(&session_to_record(&session))?;
-        Ok(WorkdaySessionDto::from(&session))
+
+        if settings.auto_orchestrate_workday {
+            self.orchestrate_workday_for_punch(punch, &today, now_wall, mono, now_utc)?;
+        }
+
+        let mut dto = WorkdaySessionDto::from(&session);
+        let live_worked = session.live_worked_min(now_wall);
+        dto.actual_work_min = live_worked;
+        dto.balance_min = live_worked - session.target_work_min;
+        Ok(dto)
+    }
+
+    fn orchestrate_workday_for_punch(
+        &self,
+        punch: TimecardPunch,
+        today: &str,
+        now_wall: DateTime<Utc>,
+        mono: u64,
+        now_utc: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        match punch {
+            TimecardPunch::ClockIn => {
+                let blocks = self.list_blocks_for_date(today)?;
+                for b in &blocks {
+                    if b.status == BlockStatus::Planned
+                        && b.block_type != BlockType::Meeting
+                        && b.end_at <= now_wall
+                    {
+                        let _ = self.block_repo.update_status(&b.id, "skipped")?;
+                    }
+                }
+                let updated = self.list_blocks_for_date(today)?;
+                if let Some(focus) = updated.iter().find(|b| {
+                    b.status == BlockStatus::Planned
+                        && matches!(b.block_type, BlockType::Pomodoro | BlockType::Triage)
+                }) {
+                    let hint = Self::next_hint_after(&updated, &focus.id);
+                    let _ = self.block_repo.update_status(&focus.id, "active")?;
+                    let mut rt = self.runtime.lock().map_err(|_| {
+                        AppError::Provider("runtime state lock poisoned".to_string())
+                    })?;
+                    rt.timer.load_block(focus, hint);
+                    let _ = rt
+                        .timer
+                        .apply_action(TimerAction::Start, None, mono, now_utc);
+                }
+            }
+            TimecardPunch::LunchOut => {
+                let blocks = self.list_blocks_for_date(today)?;
+                let mut rt = self
+                    .runtime
+                    .lock()
+                    .map_err(|_| AppError::Provider("runtime state lock poisoned".to_string()))?;
+                if rt.timer.snapshot().state == TimerRunState::Running {
+                    let _ = rt
+                        .timer
+                        .apply_action(TimerAction::Pause, None, mono, now_utc);
+                }
+                if let Some(lunch) = blocks
+                    .iter()
+                    .find(|b| b.block_type == BlockType::Lunch && b.status == BlockStatus::Planned)
+                {
+                    let hint = Self::next_hint_after(&blocks, &lunch.id);
+                    rt.timer.load_block(lunch, hint);
+                }
+            }
+            TimecardPunch::LunchIn => {
+                let blocks = self.list_blocks_for_date(today)?;
+                for b in &blocks {
+                    if matches!(b.status, BlockStatus::Planned | BlockStatus::Active)
+                        && b.block_type != BlockType::Meeting
+                    {
+                        if b.block_type == BlockType::Lunch {
+                            let _ = self.block_repo.update_status(&b.id, "completed")?;
+                        } else if b.end_at <= now_wall {
+                            let _ = self.block_repo.update_status(&b.id, "skipped")?;
+                        }
+                    }
+                }
+                let updated = self.list_blocks_for_date(today)?;
+                if let Some(focus) = updated.iter().find(|b| {
+                    b.status == BlockStatus::Planned
+                        && matches!(b.block_type, BlockType::Pomodoro | BlockType::Triage)
+                }) {
+                    let hint = Self::next_hint_after(&updated, &focus.id);
+                    let _ = self.block_repo.update_status(&focus.id, "active")?;
+                    let mut rt = self.runtime.lock().map_err(|_| {
+                        AppError::Provider("runtime state lock poisoned".to_string())
+                    })?;
+                    rt.timer.load_block(focus, hint);
+                    let _ = rt
+                        .timer
+                        .apply_action(TimerAction::Start, None, mono, now_utc);
+                }
+            }
+            TimecardPunch::ClockOut => {
+                let mut rt = self
+                    .runtime
+                    .lock()
+                    .map_err(|_| AppError::Provider("runtime state lock poisoned".to_string()))?;
+                rt.timer.clear_block();
+            }
+            TimecardPunch::Reopen => {}
+        }
+        Ok(())
     }
 
     pub fn authorize_overtime(
@@ -714,18 +856,27 @@ impl CadenceAppService {
         Ok(snapshot)
     }
 
+    pub fn current_timer_snapshot(&self) -> Result<TimerSnapshotDto, AppError> {
+        let rt = self
+            .runtime
+            .lock()
+            .map_err(|_| AppError::Provider("runtime state lock poisoned".to_string()))?;
+        Ok(rt.timer.snapshot())
+    }
+
     pub fn tick(&self) -> Result<ServiceTickResult, AppError> {
         let today = self.clock.today_date();
-        let settings = self.load_settings()?;
         let mono = self.clock.monotonic_secs();
-        let now = self.clock.now_utc();
+        let now_utc = self.clock.now_utc();
+        let now_wall = self.clock.local_wall_now();
+        let current_minute = now_wall.timestamp() / 60;
 
-        let (outcome, manual_dnd, current_snap) = {
+        let (outcome, manual_dnd, current_snap, cached_dnd_hit, minute_changed) = {
             let mut rt = self
                 .runtime
                 .lock()
                 .map_err(|_| AppError::Provider("runtime state lock poisoned".to_string()))?;
-            let outcome = rt.timer.tick(mono, now);
+            let outcome = rt.timer.tick(mono, now_utc);
             if let TickOutcome::SleepGapDetected {
                 gap_min,
                 slept_at_utc,
@@ -738,16 +889,78 @@ impl CadenceAppService {
                     woke_at_utc: fmt_utc_iso(*woke_at_utc),
                 });
             }
-            (outcome, rt.manual_dnd, rt.timer.snapshot())
+            let cached_dnd = rt.cached_dnd.as_ref().and_then(|(ts, state)| {
+                if mono.saturating_sub(*ts) < DND_CACHE_TTL_SECS {
+                    Some(state.clone())
+                } else {
+                    None
+                }
+            });
+            let min_changed = rt.last_live_minute != Some(current_minute);
+            if min_changed {
+                rt.last_live_minute = Some(current_minute);
+            }
+            (
+                outcome,
+                rt.manual_dnd,
+                rt.timer.snapshot(),
+                cached_dnd,
+                min_changed,
+            )
         };
 
-        let dnd = self.compute_dnd_now(&settings, manual_dnd)?;
+        let need_settings =
+            cached_dnd_hit.is_none() || matches!(outcome, TickOutcome::Completed { .. });
+        let loaded_settings = if need_settings {
+            Some(self.load_settings()?)
+        } else {
+            None
+        };
+
+        let dnd = match cached_dnd_hit {
+            Some(cached) => cached,
+            None => {
+                let settings = loaded_settings
+                    .as_ref()
+                    .expect("settings loaded when DND cache is stale");
+                let fresh = self.compute_dnd_now(settings, manual_dnd)?;
+                if let Ok(mut rt) = self.runtime.lock() {
+                    rt.cached_dnd = Some((mono, fresh.clone()));
+                }
+                fresh
+            }
+        };
+
+        let timecard_updated = if minute_changed {
+            if let Some(rec) = self.timecard_repo.get_session(&today)? {
+                if rec.status == WorkdayStatus::Working.as_str() {
+                    let settings_ref = match loaded_settings.as_ref() {
+                        Some(s) => s.clone(),
+                        None => self.load_settings()?,
+                    };
+                    let session = session_from_record(rec, &settings_ref, 0);
+                    let live_worked = session.live_worked_min(now_wall);
+                    Some(TimecardUpdatedEvent {
+                        workday_date: today.clone(),
+                        balance_min: live_worked - session.target_work_min,
+                        lunch_delta_min: session.lunch_delta_min,
+                    })
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
 
         match outcome {
             TickOutcome::Unchanged => Ok(ServiceTickResult {
                 timer_event: None,
                 sleep_gap_event: None,
                 schedule_updated_date: None,
+                timecard_updated,
                 dnd,
                 timer_snapshot: current_snap,
             }),
@@ -755,6 +968,7 @@ impl CadenceAppService {
                 timer_event: Some(TimerTickEvent::from(&snap)),
                 sleep_gap_event: None,
                 schedule_updated_date: None,
+                timecard_updated,
                 dnd,
                 timer_snapshot: snap,
             }),
@@ -762,11 +976,14 @@ impl CadenceAppService {
                 block_id,
                 block_type,
             } => {
+                let settings = loaded_settings
+                    .as_ref()
+                    .expect("settings loaded on TickOutcome::Completed");
                 if let Some(ref id) = block_id {
                     let _ = self.block_repo.update_status(id, "completed")?;
                 }
                 if block_type == Some(BlockType::Pomodoro) {
-                    let mut wellness = self.ensure_today_wellness(&today, &settings)?;
+                    let mut wellness = self.ensure_today_wellness(&today, settings)?;
                     wellness.pomodoros_done += 1;
                     self.timecard_repo.upsert_wellness(&wellness)?;
                 }
@@ -793,6 +1010,7 @@ impl CadenceAppService {
                     timer_event: Some(TimerTickEvent::from(&next_snap)),
                     sleep_gap_event: None,
                     schedule_updated_date: Some(today),
+                    timecard_updated,
                     dnd,
                     timer_snapshot: next_snap,
                 })
@@ -809,6 +1027,7 @@ impl CadenceAppService {
                     woke_at_utc: fmt_utc_iso(woke_at_utc),
                 }),
                 schedule_updated_date: None,
+                timecard_updated,
                 dnd,
                 timer_snapshot: current_snap,
             }),
@@ -865,6 +1084,7 @@ impl CadenceAppService {
         let today = self.clock.today_date();
         let settings = self.load_settings()?;
         let _ = self.rebuild_schedule_for_date(&today, &settings)?;
+        self.invalidate_dnd_cache();
         self.get_bootstrap_state()
     }
 
@@ -875,6 +1095,7 @@ impl CadenceAppService {
                 .lock()
                 .map_err(|_| AppError::Provider("runtime state lock poisoned".to_string()))?;
             rt.manual_dnd = enabled;
+            rt.cached_dnd = None;
         }
         self.pref_repo
             .set(PREF_MANUAL_DND, if enabled { "1" } else { "0" })?;
@@ -1136,6 +1357,7 @@ impl CadenceAppService {
         let today = self.clock.today_date();
         let settings = self.load_settings()?;
         let _ = self.rebuild_schedule_for_date(&today, &settings)?;
+        self.invalidate_dnd_cache();
 
         let updated_accounts = self
             .account_repo
@@ -1524,6 +1746,7 @@ impl CadenceAppService {
         let today = self.clock.today_date();
         let settings = self.load_settings()?;
         let _ = self.rebuild_schedule_for_date(&today, &settings)?;
+        self.invalidate_dnd_cache();
         let state = self.get_bootstrap_state()?;
 
         Ok(BackupImportResult {
@@ -1576,6 +1799,7 @@ impl CadenceAppService {
         };
         holiday.validate()?;
         self.holiday_repo.upsert(&holiday_to_record(&holiday))?;
+        self.invalidate_dnd_cache();
         Ok(holiday)
     }
 
@@ -1588,6 +1812,7 @@ impl CadenceAppService {
         validate_iso_date(date)?;
         let cc = validate_country_code(country_code)?;
         self.holiday_repo.delete(date, &cc, scope.as_str())?;
+        self.invalidate_dnd_cache();
         Ok(())
     }
 
@@ -2597,22 +2822,39 @@ impl CadenceAppService {
         validate_iso_date(&input.workday_date)?;
         let today = self.clock.today_date();
         let settings = self.load_settings()?;
+        let target_date = NaiveDate::parse_from_str(&input.workday_date, "%Y-%m-%d")
+            .map_err(|_| AppError::Validation(format!("invalid date: {}", input.workday_date)))?;
+        let midnight = Utc.from_utc_datetime(&target_date.and_time(NaiveTime::MIN));
 
-        let parse_opt =
-            |field: &str, raw: Option<String>| -> Result<Option<DateTime<Utc>>, AppError> {
-                match raw {
-                    None => Ok(None),
-                    Some(s) => {
-                        let trimmed = s.trim();
-                        if trimmed.is_empty() {
-                            return Ok(None);
-                        }
-                        parse_utc_iso(trimmed).map(Some).ok_or_else(|| {
-                            AppError::Validation(format!("invalid {field} timestamp"))
-                        })
+        let parse_opt = |field: &str,
+                         raw: Option<String>|
+         -> Result<Option<DateTime<Utc>>, AppError> {
+            match raw {
+                None => Ok(None),
+                Some(s) => {
+                    let trimmed = s.trim();
+                    if trimmed.is_empty() {
+                        return Ok(None);
                     }
+                    if let Some(dt) = parse_utc_iso(trimmed) {
+                        return Ok(Some(dt));
+                    }
+                    // Accept HH:MM or HH:MM:SS wall-clock time on input.workday_date.
+                    let hh_mm = if trimmed.len() == 8
+                        && trimmed.as_bytes()[2] == b':'
+                        && trimmed.as_bytes()[5] == b':'
+                        && trimmed[6..8].bytes().all(|b| b.is_ascii_digit())
+                    {
+                        &trimmed[0..5]
+                    } else {
+                        trimmed
+                    };
+                    let mins = parse_hh_mm(field, hh_mm)
+                        .map_err(|_| AppError::Validation(format!("invalid {field} timestamp")))?;
+                    Ok(Some(midnight + Duration::minutes(mins)))
                 }
-            };
+            }
+        };
 
         let clock_in = parse_opt("clock_in", input.clock_in)?;
         let lunch_out = parse_opt("lunch_out", input.lunch_out)?;
@@ -2631,6 +2873,7 @@ impl CadenceAppService {
             None => WorkdaySession::new_for_date(input.workday_date.clone(), &settings),
         };
 
+        let now_wall = self.clock.local_wall_now();
         session.apply_manual_adjustment(
             &today,
             clock_in,
@@ -2638,9 +2881,24 @@ impl CadenceAppService {
             lunch_in,
             clock_out,
             input.reason,
-            self.clock.now_utc(),
+            now_wall,
             &settings,
         )?;
+
+        let weekday = target_date.weekday().number_from_monday() as u8;
+        let is_non_workday = !settings.is_workday(weekday);
+        let is_holiday = self
+            .find_holiday_for_date(&input.workday_date, &settings.country_code)?
+            .is_some();
+        let is_time_off = self
+            .time_off_repo
+            .find_for_date(&input.workday_date)?
+            .is_some();
+        if is_non_workday || is_holiday || is_time_off {
+            session.target_work_min = 0;
+            session.balance_min = session.actual_work_min;
+            session.recompute_expected_exit(&settings);
+        }
 
         self.timecard_repo
             .upsert_session(&session_to_record(&session))?;
@@ -2692,6 +2950,7 @@ impl CadenceAppService {
             created_at: fmt_utc_iso(self.clock.now_utc()),
         };
         self.time_off_repo.upsert(&rec)?;
+        self.invalidate_dnd_cache();
         Ok(TimeOffEntryDto::from(rec))
     }
 
@@ -2701,7 +2960,179 @@ impl CadenceAppService {
             return Err(AppError::Validation("time-off id is required".to_string()));
         }
         self.time_off_repo.delete(trimmed)?;
+        self.invalidate_dnd_cache();
         Ok(())
+    }
+
+    // --- v0.5.0 Multi-Day Overview & Monthly Workday Map ---
+
+    pub fn get_day_overview(&self, workday_date: &str) -> Result<DayOverviewDto, AppError> {
+        validate_iso_date(workday_date)?;
+        let today = self.clock.today_date();
+        let is_today = workday_date == today;
+        let settings = self.load_settings()?;
+        let date = NaiveDate::parse_from_str(workday_date, "%Y-%m-%d")
+            .map_err(|_| AppError::Validation(format!("invalid date: {workday_date}")))?;
+        let weekday = date.weekday().number_from_monday() as u8;
+        let is_workday = settings.is_workday(weekday);
+
+        let holiday = self.find_holiday_for_date(workday_date, &settings.country_code)?;
+        let time_off = self.time_off_repo.find_for_date(workday_date)?;
+        let is_holiday = holiday.is_some() || time_off.is_some();
+        let holiday_name = holiday
+            .as_ref()
+            .map(|h| h.name.clone())
+            .or_else(|| time_off.as_ref().map(|t| t.label.clone()));
+        let time_off_kind = time_off.map(|t| t.kind);
+
+        let overtime_sum: i64 = self
+            .timecard_repo
+            .list_overtime_logs(workday_date)?
+            .iter()
+            .map(|l| l.minutes_logged)
+            .sum();
+
+        let now_wall = self.clock.local_wall_now();
+        let mut session = match self.timecard_repo.get_session(workday_date)? {
+            Some(rec) => session_from_record(rec, &settings, overtime_sum),
+            None => {
+                let mut s = WorkdaySession::new_for_date(workday_date.to_string(), &settings);
+                if !is_workday || is_holiday {
+                    s.target_work_min = 0;
+                    s.balance_min = 0;
+                }
+                s
+            }
+        };
+        if is_today {
+            let live_worked = session.live_worked_min(now_wall);
+            session.actual_work_min = live_worked;
+            session.balance_min = live_worked - session.target_work_min;
+        }
+
+        let slots_domain = self.list_slots_for_date(workday_date, true)?;
+        let calendar_slots: Vec<CalendarSlotDto> =
+            slots_domain.iter().map(CalendarSlotDto::from).collect();
+
+        let existing_blocks = self.list_blocks_for_date(workday_date)?;
+        let blocks_domain = if existing_blocks.is_empty() && workday_date >= today.as_str() {
+            let visible_slots: Vec<CalendarSlot> = slots_domain
+                .into_iter()
+                .filter(|s| !s.hidden_locally)
+                .collect();
+            build_deterministic_schedule(workday_date, &settings, &visible_slots, &[])?.blocks
+        } else {
+            existing_blocks
+        };
+        let blocks: Vec<ScheduleBlockDto> =
+            blocks_domain.iter().map(ScheduleBlockDto::from).collect();
+
+        Ok(DayOverviewDto {
+            workday_date: workday_date.to_string(),
+            is_today,
+            is_workday,
+            is_holiday,
+            holiday_name,
+            time_off_kind,
+            session: WorkdaySessionDto::from(&session),
+            calendar_slots,
+            blocks,
+        })
+    }
+
+    pub fn get_workday_map(&self, year_month: &str) -> Result<WorkdayMap, AppError> {
+        validate_year_month(year_month)?;
+        let today = self.clock.today_date();
+        let now_wall = self.clock.local_wall_now();
+        let settings = self.load_settings()?;
+
+        let tracking_start_date = self
+            .pref_repo
+            .get(PREF_TRACKING_START_DATE)?
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let first_recorded_date = self.timecard_repo.first_recorded_session_date()?;
+
+        let session_recs = self.timecard_repo.list_sessions_for_month(year_month)?;
+        let sessions: Vec<WorkdaySession> = session_recs
+            .into_iter()
+            .map(|r| {
+                let mut s = session_from_record(r, &settings, 0);
+                if s.workday_date == today {
+                    let live = s.live_worked_min(now_wall);
+                    s.actual_work_min = live;
+                    s.balance_min = live - s.target_work_min;
+                }
+                s
+            })
+            .collect();
+
+        let year: i32 = year_month[0..4].parse().unwrap_or(2026);
+        let cc = settings.country_code.trim().to_ascii_uppercase();
+        let holidays: Vec<Holiday> = self
+            .holiday_repo
+            .list_for_year(year, &cc)?
+            .into_iter()
+            .map(holiday_from_record)
+            .collect();
+
+        let time_offs: Vec<TimeOffRange> = self
+            .time_off_repo
+            .list_all()?
+            .into_iter()
+            .map(|t| TimeOffRange {
+                kind: t.kind,
+                start_date: t.start_date,
+                end_date: t.end_date,
+                label: t.label,
+            })
+            .collect();
+
+        // Count visible busy meetings per day in the month.
+        let month_start = format!("{year_month}-01T00:00:00Z");
+        let month_num: u32 = year_month[5..7].parse().unwrap_or(1);
+        let (next_y, next_m) = if month_num == 12 {
+            (year + 1, 1)
+        } else {
+            (year, month_num + 1)
+        };
+        let month_end = format!("{next_y:04}-{next_m:02}-01T00:00:00Z");
+        let month_slots = self
+            .slot_repo
+            .list_for_range(&month_start, &month_end, false)?;
+        let mut meeting_counts: BTreeMap<String, usize> = BTreeMap::new();
+        for slot in month_slots {
+            if slot.status == "busy" && slot.start_at.len() >= 10 {
+                let d = slot.start_at[0..10].to_string();
+                *meeting_counts.entry(d).or_insert(0) += 1;
+            }
+        }
+
+        let map = build_workday_map(
+            year_month,
+            &today,
+            tracking_start_date.as_deref(),
+            first_recorded_date.as_deref(),
+            &settings,
+            &sessions,
+            &holidays,
+            &time_offs,
+            &meeting_counts,
+        )?;
+        Ok(map)
+    }
+
+    pub fn set_tracking_start_date(&self, date: Option<String>) -> Result<WorkdayMap, AppError> {
+        let cleaned = date.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        if let Some(ref d) = cleaned {
+            validate_iso_date(d)?;
+            self.pref_repo.set(PREF_TRACKING_START_DATE, d)?;
+        } else {
+            self.pref_repo.set(PREF_TRACKING_START_DATE, "")?;
+        }
+        let today = self.clock.today_date();
+        let year_month = &today[0..7];
+        self.get_workday_map(year_month)
     }
 
     pub async fn check_for_updates(&self) -> Result<UpdateCheckResultDto, AppError> {
