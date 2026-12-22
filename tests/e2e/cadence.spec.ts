@@ -69,8 +69,8 @@ test.describe('Cadence v0.1.0 E2E', () => {
     await expect(page.getByTestId('timecard-status-badge')).toHaveText('Working');
     await expect(page.getByTestId('lunch-overrun-badge')).toHaveText('+15m over');
     await expect(page.getByTestId('expected-exit-time')).toHaveText('18:15');
-    await expect(page.getByTestId('hour-balance-pill')).toContainText('Deficit');
-    await expect(page.getByTestId('hour-balance-pill')).toContainText('-360m');
+    await expect(page.getByTestId('hour-balance-pill')).toContainText('In progress');
+    await expect(page.getByTestId('hour-balance-pill')).toContainText('6h 00m remaining');
   });
 
   test('3. creates local-only event with v0.3.0 notice and hides/unhides a calendar meeting locally', async ({
@@ -113,29 +113,31 @@ test.describe('Cadence v0.1.0 E2E', () => {
     await page.goto('/');
     await completeFirstRunOnboarding(page);
 
-    // Act — preview mini-widget and Tier 2 toast before DND
+    // Act — preview mini-widget and Tier 2 toast via Settings -> Desktop & Shortcuts before DND
     await page.getByRole('button', { name: 'Mini-Widget' }).click();
     const miniWidget = page.getByTestId('floating-mini-widget');
     await expect(miniWidget).toBeVisible();
 
-    await page.getByRole('button', { name: 'Preview Alerts' }).click();
-    await page.getByRole('button', { name: 'Test Tier 2 Toast' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const settingsForToast = page.getByRole('dialog', { name: 'Preferences' });
+    await settingsForToast.getByRole('tab', { name: 'Desktop & Shortcuts' }).click();
+    await settingsForToast.getByRole('button', { name: 'Test Tier 2 Toast' }).click();
     await expect(page.getByTestId('tier2-toast')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(settingsForToast).toBeHidden();
 
     // Act — enable DND
     await page.getByRole('button', { name: 'DND: OFF' }).click();
     const dndOnBtn = page.getByRole('button', { name: 'DND: ON' });
     await expect(dndOnBtn).toHaveAttribute('aria-pressed', 'true');
 
-    // Attempt Tier 3 alert while DND is active
-    await page.getByRole('button', { name: 'Preview Alerts' }).click();
-    await expect(page.getByText('Suppressed while DND is active')).toBeVisible();
-    await page.getByRole('button', { name: 'Test Tier 3 Calm Break' }).click();
-
-    // Act — open Settings modal and dismiss with Escape
+    // Attempt Tier 3 alert while DND is active via Settings -> Desktop & Shortcuts and dismiss with Escape
     await page.getByRole('button', { name: 'Settings' }).click();
     const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
     await expect(settingsDialog).toBeVisible();
+    await settingsDialog.getByRole('tab', { name: 'Desktop & Shortcuts' }).click();
+    await expect(settingsDialog.getByText('Suppressed while DND is active')).toBeVisible();
+    await settingsDialog.getByRole('button', { name: 'Test Tier 3 Calm Break' }).click();
     await page.keyboard.press('Escape');
 
     // Assert
@@ -266,7 +268,7 @@ test.describe('Cadence v0.2.0 E2E', () => {
     const reportsDialog = page.getByRole('dialog', { name: 'Activity & Hours Reports' });
     await expect(reportsDialog).toBeVisible();
     await expect(reportsDialog.getByText('Worked / Target')).toBeVisible();
-    await expect(reportsDialog.getByText('Balance', { exact: true })).toBeVisible();
+    await expect(reportsDialog.getByText('Balance', { exact: true }).first()).toBeVisible();
     await expect(reportsDialog.getByText('Lunch Duration')).toBeVisible();
     await expect(reportsDialog.getByText('Wellness Adherence')).toBeVisible();
     const distributionBar = reportsDialog.getByRole('img', { name: /Time Distribution/i });
@@ -799,6 +801,110 @@ test.describe('Cadence v0.4.0 E2E', () => {
     expect(remainingTimeOffText).toContain('2026-07-01 → 2026-07-10');
     expect(remainingTimeOffText).not.toContain('Personal Day Off');
     await expect(updateStatus).toBeVisible();
+    expect(failedUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+});
+
+test.describe('Cadence v0.5.0 E2E', () => {
+  test('16. switches to PT-BR, localizes Break · Water to Pausa · Água with zero leaks, and shows calm Em andamento pill while working', async ({
+    page,
+  }) => {
+    // Arrange
+    const consoleErrors: string[] = [];
+    const failedUrls: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} [${msg.location().url}]`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) failedUrls.push(`${res.status()} ${res.url()}`);
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+
+    // Act — switch locale to pt-BR in Settings -> Desktop & Shortcuts
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
+    await settingsDialog.getByRole('tab', { name: 'Desktop & Shortcuts' }).click();
+    await settingsDialog.getByLabel('Interface language (locale)').selectOption('pt-BR');
+    await settingsDialog.getByRole('button', { name: 'Save Preferences' }).click();
+    await expect(settingsDialog).toBeHidden();
+
+    const bodyText = (await page.locator('body').textContent()) ?? '';
+    const balancePill = page.getByTestId('hour-balance-pill');
+
+    // Assert
+    expect(bodyText).toContain('Pausa · Água');
+    expect(bodyText).not.toContain('Break · Water');
+    await expect(balancePill).toContainText('Em andamento');
+    await expect(balancePill).not.toContainText('Déficit');
+    expect(failedUrls).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('17. navigates DailyTimeline across days, updates Journey Start Date in Workday Map, and adjusts a Missing Punch day with zero errors', async ({
+    page,
+  }) => {
+    // Arrange
+    const consoleErrors: string[] = [];
+    const failedUrls: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} [${msg.location().url}]`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400) failedUrls.push(`${res.status()} ${res.url()}`);
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+    await page.goto('/');
+    await completeFirstRunOnboarding(page);
+
+    // Act — navigate previous day, next day, and Today on DailyTimeline
+    await page.getByTestId('timeline-prev-day').click();
+    const viewingBanner = page.getByTestId('timecard-viewing-date-banner');
+    await expect(viewingBanner).toBeVisible();
+    await page.getByTestId('timeline-today-btn').click();
+    await expect(viewingBanner).toBeHidden();
+
+    // Open Workday Map and set a mid-month Journey Start Date
+    await page.getByTestId('timecard-workday-map-btn').click();
+    const mapModal = page.getByTestId('workday-map-modal');
+    await expect(mapModal).toBeVisible();
+
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const midMonthStart = `${yyyy}-${mm}-02`;
+    await mapModal.getByTestId('journey-start-date-input').fill(midMonthStart);
+
+    // Click a Missing Punch day (if any exists in the current month, otherwise click the first past/today cell)
+    const missingCell = mapModal.locator('[data-status="missing_punch"]').first();
+    const hasMissing = (await missingCell.count()) > 0;
+    const targetCell = hasMissing ? missingCell : mapModal.locator('[data-testid^="workday-cell-"]').first();
+    await targetCell.click();
+
+    await mapModal.getByTestId('workday-map-adjust-day-btn').click();
+    const adjustModal = page.getByTestId('adjust-timecard-modal');
+    await expect(adjustModal).toBeVisible();
+    await adjustModal.getByLabel('Clock In').fill('09:00');
+    await adjustModal.getByLabel('Lunch Out').fill('12:00');
+    await adjustModal.getByLabel('Lunch In').fill('13:00');
+    await adjustModal.getByLabel('Clock Out').fill('18:00');
+    await adjustModal.getByLabel('Reason (optional)').fill('E2E v0.5.0 map adjustment');
+    await adjustModal.getByRole('button', { name: 'Save Adjustment' }).click();
+    await expect(adjustModal).toBeHidden();
+
+    // Assert
+    await expect(adjustModal).toBeHidden();
+    await expect(page.getByRole('heading', { name: /Daily Timeline/i })).toBeVisible();
     expect(failedUrls).toEqual([]);
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
