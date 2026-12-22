@@ -43,3 +43,5 @@ tempfile = "3"
 debug = false
 strip = "symbols"
 incremental = false
+lto = "thin"
+codegen-units = 4

@@ -41,7 +41,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           WIN='{"key":"windows","platform":"windows-latest","args":"","artifact_name":"cadence-windows","tauri_cache_path":"~/AppData/Local/tauri"}'
-          MAC='{"key":"macos","platform":"macos-latest","args":"--target universal-apple-darwin","artifact_name":"cadence-macos","tauri_cache_path":"~/Library/Caches/tauri"}'
+          MAC='{"key":"macos","platform":"macos-latest","args":"--target aarch64-apple-darwin","artifact_name":"cadence-macos","tauri_cache_path":"~/Library/Caches/tauri"}'
           LIN='{"key":"linux","platform":"ubuntu-22.04","args":"","artifact_name":"cadence-linux","tauri_cache_path":"~/.cache/tauri"}'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             case "${INPUT_PLATFORM:-all}" in
@@ -132,9 +132,9 @@ jobs:
           cache: 'pnpm'
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Add macOS Universal Rust Targets
+      - name: Add macOS Apple Silicon Rust Target
         if: matrix.platform == 'macos-latest'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+        run: rustup target add aarch64-apple-darwin
 
       - name: Cache Rust Dependencies & Build Artifacts
         uses: swatinem/rust-cache@v2
@@ -165,8 +165,8 @@ jobs:
           args: ${{ matrix.args }}
 
   checksums:
-    needs: build-and-release
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, build-and-release]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.verify.result == 'success'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
