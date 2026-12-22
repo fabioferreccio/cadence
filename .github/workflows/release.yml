@@ -1,4 +1,4 @@
-name: Release (3-OS Tauri v2)
+name: Release (Tauri v2)
 
 on:
   push:
@@ -7,11 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       platform:
-        description: 'Target OS to build (saves free-tier minutes when testing one OS)'
+        description: 'Target OS to build (macOS runs on-demand here to avoid ARM64 queue stalls)'
         required: true
-        default: 'all'
+        default: 'windows-linux'
         type: choice
         options:
+          - windows-linux
           - all
           - windows
           - linux
@@ -23,9 +24,10 @@ permissions:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_TERM_COLOR: always
+  SCCACHE_GHA_ENABLED: 'true'
 
 jobs:
-  verify:
+  prepare:
     runs-on: ubuntu-22.04
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
@@ -38,23 +40,21 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_PLATFORM: ${{ github.event.inputs.platform }}
-          REF_NAME: ${{ github.ref_name }}
         run: |
           WIN='{"key":"windows","platform":"windows-latest","args":"","artifact_name":"cadence-windows","tauri_cache_path":"~/AppData/Local/tauri"}'
           MAC='{"key":"macos","platform":"macos-latest","args":"--target aarch64-apple-darwin","artifact_name":"cadence-macos","tauri_cache_path":"~/Library/Caches/tauri"}'
           LIN='{"key":"linux","platform":"ubuntu-22.04","args":"","artifact_name":"cadence-linux","tauri_cache_path":"~/.cache/tauri"}'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            case "${INPUT_PLATFORM:-all}" in
-              windows) echo "matrix={\"include\":[$WIN]}" >> "$GITHUB_OUTPUT" ;;
-              macos)   echo "matrix={\"include\":[$MAC]}" >> "$GITHUB_OUTPUT" ;;
-              linux)   echo "matrix={\"include\":[$LIN]}" >> "$GITHUB_OUTPUT" ;;
-              *)       echo "matrix={\"include\":[$WIN,$MAC,$LIN]}" >> "$GITHUB_OUTPUT" ;;
+            case "${INPUT_PLATFORM:-windows-linux}" in
+              windows)       echo "matrix={\"include\":[$WIN]}" >> "$GITHUB_OUTPUT" ;;
+              macos)         echo "matrix={\"include\":[$MAC]}" >> "$GITHUB_OUTPUT" ;;
+              linux)         echo "matrix={\"include\":[$LIN]}" >> "$GITHUB_OUTPUT" ;;
+              all)           echo "matrix={\"include\":[$WIN,$MAC,$LIN]}" >> "$GITHUB_OUTPUT" ;;
+              *)             echo "matrix={\"include\":[$WIN,$LIN]}" >> "$GITHUB_OUTPUT" ;;
             esac
-          elif [[ "$REF_NAME" =~ -(alpha|beta|rc)(\.[0-9]+)?$ ]]; then
-            echo "Prerelease tag ($REF_NAME): skipping macOS universal runner to save free-tier minutes."
-            echo "matrix={\"include\":[$WIN,$LIN]}" >> "$GITHUB_OUTPUT"
           else
-            echo "matrix={\"include\":[$WIN,$MAC,$LIN]}" >> "$GITHUB_OUTPUT"
+            # Tag pushes build Windows + Linux automatically; macOS runs on-demand via workflow_dispatch.
+            echo "matrix={\"include\":[$WIN,$LIN]}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Install Linux System Dependencies
@@ -73,36 +73,58 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.9
+
       - name: Cache Rust Dependencies & Build Artifacts
         uses: swatinem/rust-cache@v2
         with:
           workspaces: 'src-tauri -> target'
           cache-on-failure: true
-          shared-key: verify-linux
+          shared-key: ci-linux
 
       - run: pnpm install --frozen-lockfile
       - name: Verify Version Parity
         run: node scripts/bump-version.mjs --check
-      - name: Frontend Typecheck & Lint
-        run: pnpm run check
-      - name: Frontend Unit Tests
-        run: pnpm test
+      - name: Frontend Typecheck, Lint, Unit Tests & Single Production Build
+        run: |
+          pnpm run check
+          pnpm test
+          pnpm run build
+
+      - name: Upload Prebuilt Frontend dist/ Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cadence-frontend-dist
+          path: dist
+          retention-days: 1
+
       - name: Rust Format, Clippy & Tests
         working-directory: src-tauri
+        env:
+          RUSTC_WRAPPER: sccache
         run: |
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+          sccache --show-stats
 
   build-and-release:
-    needs: verify
+    needs: prepare
+    timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: ${{ fromJson(needs.verify.outputs.matrix) }}
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
 
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Download Prebuilt Frontend dist/ Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cadence-frontend-dist
+          path: dist
 
       - name: Detect Release Channel
         id: channel
@@ -123,18 +145,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libdbus-1-dev libssl-dev patchelf
 
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 10
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: 'pnpm'
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Add macOS Apple Silicon Rust Target
         if: matrix.platform == 'macos-latest'
         run: rustup target add aarch64-apple-darwin
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.9
 
       - name: Cache Rust Dependencies & Build Artifacts
         uses: swatinem/rust-cache@v2
@@ -150,23 +168,26 @@ jobs:
           key: tauri-bundler-${{ matrix.key }}-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: tauri-bundler-${{ matrix.key }}-
 
-      - run: pnpm install --frozen-lockfile
-
-      - name: Build & Publish Tauri Installers
+      - name: Build & Publish Tauri Installers (Reusing Prebuilt dist/)
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUSTC_WRAPPER: sccache
         with:
           tagName: ${{ github.ref_name }}
           releaseName: '${{ github.ref_name }}'
-          releaseBody: 'Automated 3-OS build triggered by tag `${{ github.ref_name }}`. Check CHANGELOG.md for compatibility, features, and fixes.'
+          releaseBody: 'Automated build triggered by tag `${{ github.ref_name }}`. Check CHANGELOG.md for compatibility, features, and fixes.'
           releaseDraft: false
           prerelease: ${{ steps.channel.outputs.is_prerelease }}
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} --config '{"build":{"beforeBuildCommand":""}}'
+
+      - name: Show sccache Stats
+        if: always()
+        run: sccache --show-stats
 
   checksums:
-    needs: [verify, build-and-release]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.verify.result == 'success'
+    needs: [prepare, build-and-release]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.prepare.result == 'success'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
