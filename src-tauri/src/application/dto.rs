@@ -15,7 +15,8 @@ use crate::domain::{
 use crate::infrastructure::db::{
     AccountRecord, AiSkillRecord, CalendarSlotRecord, DemandItemRecord, HolidayRecord,
     LocalAiSettingsRecord, OvertimeLogRecord, ScheduleBlockRecord, SettingsRecord,
-    TaskCorrelationRecord, TaskItemRecord, WellnessDailyLogRecord, WorkdaySessionRecord,
+    TaskCorrelationRecord, TaskItemRecord, TimeOffEntryRecord, WellnessDailyLogRecord,
+    WorkdaySessionRecord,
 };
 
 pub fn fmt_utc_iso(dt: DateTime<Utc>) -> String {
@@ -207,6 +208,7 @@ pub struct WorkdaySessionDto {
     pub lunch_actual_min: i64,
     pub overtime_authorized_min: i64,
     pub overtime_exceeds_cap: bool,
+    pub adjustment_reason: Option<String>,
 }
 
 impl From<&WorkdaySession> for WorkdaySessionDto {
@@ -227,6 +229,7 @@ impl From<&WorkdaySession> for WorkdaySessionDto {
             lunch_actual_min: s.lunch_actual_min,
             overtime_authorized_min: s.overtime_authorized_min,
             overtime_exceeds_cap: s.overtime_exceeds_cap,
+            adjustment_reason: s.adjustment_reason.clone(),
         }
     }
 }
@@ -459,6 +462,7 @@ pub fn backup_session_from_record(r: WorkdaySessionRecord) -> BackupSessionItem 
         lunch_delta_min: r.lunch_delta_min,
         sleep_gap_min: r.sleep_gap_min,
         balance_min: r.balance_min,
+        adjustment_reason: r.adjustment_reason,
     }
 }
 
@@ -475,7 +479,7 @@ pub fn backup_session_to_record(s: &BackupSessionItem) -> WorkdaySessionRecord {
         lunch_delta_min: s.lunch_delta_min,
         sleep_gap_min: s.sleep_gap_min,
         balance_min: s.balance_min,
-        adjustment_reason: None,
+        adjustment_reason: s.adjustment_reason.clone(),
     }
 }
 
@@ -671,6 +675,7 @@ pub fn session_from_record(
         lunch_actual_min,
         overtime_authorized_min,
         overtime_exceeds_cap: overtime_authorized_min > settings.max_overtime_min,
+        adjustment_reason: r.adjustment_reason,
     };
     session.recompute_expected_exit(settings);
     session
@@ -689,7 +694,7 @@ pub fn session_to_record(s: &WorkdaySession) -> WorkdaySessionRecord {
         lunch_delta_min: s.lunch_delta_min,
         sleep_gap_min: s.sleep_gap_min,
         balance_min: s.balance_min,
-        adjustment_reason: None,
+        adjustment_reason: s.adjustment_reason.clone(),
     }
 }
 
@@ -899,4 +904,58 @@ pub struct DeliveryResultDto {
     pub demand_id: String,
     pub delivered: bool,
     pub message_ts: Option<String>,
+}
+
+// --- v0.4.0 Timecard Adjustment, Time-Off & Updater DTOs ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AdjustTimecardInput {
+    pub workday_date: String,
+    pub clock_in: Option<String>,
+    pub lunch_out: Option<String>,
+    pub lunch_in: Option<String>,
+    pub clock_out: Option<String>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TimeOffEntryDto {
+    pub id: String,
+    pub kind: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub label: String,
+    pub created_at: String,
+}
+
+impl From<TimeOffEntryRecord> for TimeOffEntryDto {
+    fn from(r: TimeOffEntryRecord) -> Self {
+        Self {
+            id: r.id,
+            kind: r.kind,
+            start_date: r.start_date,
+            end_date: r.end_date,
+            label: r.label,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SaveTimeOffInput {
+    pub id: Option<String>,
+    pub kind: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UpdateCheckResultDto {
+    pub status: String, // "update_available" | "up_to_date" | "unavailable"
+    pub current_version: String,
+    pub latest_version: Option<String>,
+    pub update_available: bool,
+    pub release_url: Option<String>,
+    pub release_notes: Option<String>,
 }

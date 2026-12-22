@@ -836,3 +836,71 @@ async fn tasks_sync_auto_correlate_manual_link_bind_to_block_and_triage_fallback
     assert_eq!(triage.ranked[0].task_id, gl_task.id); // Failed pipeline ranked #1
     assert_eq!(manual_link.correlation_source, "manual");
 }
+
+#[test]
+fn v040_adjust_timecard_and_time_off_zero_target_and_suppress_alerts() {
+    use crate::application::dto::{AdjustTimecardInput, SaveTimeOffInput};
+
+    // Arrange
+    let clock = Arc::new(FakeClock::new(utc(10, 0, 0)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let empty = Arc::new(StubProvider {
+        events: vec![],
+        fail_expired: false,
+    });
+    let svc = build_service(clock, secrets, empty.clone(), empty);
+    let today = svc.clock().today_date(); // 2026-05-11
+
+    // Act: retroactive adjustment for yesterday (2026-05-10)
+    let adjusted = svc
+        .adjust_timecard(AdjustTimecardInput {
+            workday_date: "2026-05-10".to_string(),
+            clock_in: Some("2026-05-10T09:00:00Z".to_string()),
+            lunch_out: Some("2026-05-10T12:00:00Z".to_string()),
+            lunch_in: Some("2026-05-10T13:00:00Z".to_string()),
+            clock_out: Some("2026-05-10T18:00:00Z".to_string()),
+            reason: Some("Forgot to punch out".to_string()),
+        })
+        .expect("adjust_timecard succeeds");
+
+    // Add vacation covering today (2026-05-11..2026-05-12)
+    let saved_to = svc
+        .save_time_off(SaveTimeOffInput {
+            id: None,
+            kind: "vacation".to_string(),
+            start_date: today.clone(),
+            end_date: "2026-05-12".to_string(),
+            label: "Family Trip".to_string(),
+        })
+        .expect("save_time_off succeeds");
+    let listed_to = svc.list_time_off().expect("list_time_off succeeds");
+    let boot = svc.get_bootstrap_state().expect("bootstrap succeeds");
+    let daily = svc.get_daily_report(&today).expect("daily report succeeds");
+    let monthly = svc
+        .get_monthly_report("2026-05")
+        .expect("monthly report succeeds");
+
+    // Delete time-off and verify cleanup
+    svc.delete_time_off(&saved_to.id)
+        .expect("delete_time_off succeeds");
+    let after_delete = svc.list_time_off().expect("list_time_off after delete");
+
+    // Assert
+    assert_eq!(adjusted.actual_work_min, 480);
+    assert_eq!(adjusted.balance_min, 0);
+    assert_eq!(
+        adjusted.adjustment_reason.as_deref(),
+        Some("Forgot to punch out")
+    );
+    assert_eq!(listed_to.len(), 1);
+    assert_eq!(listed_to[0].label, "Family Trip");
+    assert!(boot.is_holiday_today);
+    assert_eq!(boot.today_holiday_name.as_deref(), Some("Family Trip"));
+    assert!(boot.dnd.suppress_tier2_tier3);
+    assert_eq!(daily.target_work_min, 0);
+    assert!(monthly
+        .rows
+        .iter()
+        .any(|r| r.workday_date == today && r.target_work_min == 0));
+    assert!(after_delete.is_empty());
+}

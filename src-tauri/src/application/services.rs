@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
-use chrono::{Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -10,17 +10,17 @@ use crate::application::dto::{
     backup_overtime_from_record, backup_overtime_to_record, backup_session_from_record,
     backup_session_to_record, backup_wellness_from_record, backup_wellness_to_record,
     block_from_record, block_to_record, fmt_utc_iso, holiday_from_record, holiday_to_record,
-    local_ai_config_from_record, local_ai_config_to_record, release_channel_from_version,
-    session_from_record, session_to_record, settings_from_record, settings_to_record,
-    skill_from_record, skill_to_record, slot_from_record, wellness_snapshot_from_record,
-    AccountAuthStatus, AccountDto, AccountProvider, BackupImportResult, BootstrapState,
-    CalendarSlotDto, ConnectIcsInput, ConnectOAuthInput, ConnectPatInput, CustomHolidayInput,
-    DeliveryResultDto, DemandItemDto, DemandReplyDraftsDto, DndStateDto,
-    ExternalCalendarEventDraft, LocalEventDraft, MonitorRectDto, OvertimeLogDto, RebalanceResult,
-    RsvpCalendarInput, RsvpCalendarResultDto, RuntimeMetricsDto, ScheduleBlockDto,
-    SleepGapDetectedEvent, SyncStatusEvent, TaskCorrelationDto, TaskItemDto, TaskTriageResultDto,
-    TimecardUpdatedEvent, TimerSnapshotDto, TimerTickEvent, WellnessDailyLogDto, WidgetBoundsDto,
-    WorkdaySessionDto,
+    local_ai_config_from_record, local_ai_config_to_record, parse_utc_iso,
+    release_channel_from_version, session_from_record, session_to_record, settings_from_record,
+    settings_to_record, skill_from_record, skill_to_record, slot_from_record,
+    wellness_snapshot_from_record, AccountAuthStatus, AccountDto, AccountProvider,
+    AdjustTimecardInput, BackupImportResult, BootstrapState, CalendarSlotDto, ConnectIcsInput,
+    ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DeliveryResultDto, DemandItemDto,
+    DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft, LocalEventDraft, MonitorRectDto,
+    OvertimeLogDto, RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto, RuntimeMetricsDto,
+    SaveTimeOffInput, ScheduleBlockDto, SleepGapDetectedEvent, SyncStatusEvent, TaskCorrelationDto,
+    TaskItemDto, TaskTriageResultDto, TimeOffEntryDto, TimecardUpdatedEvent, TimerSnapshotDto,
+    TimerTickEvent, UpdateCheckResultDto, WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
 };
 use crate::application::error::AppError;
 use crate::application::ports::{
@@ -44,14 +44,14 @@ use crate::domain::{
     BACKUP_SCHEMA_VERSION,
 };
 use crate::infrastructure::adapters::{
-    build_provider_from_config, seed_skill_files_best_effort, ClickUpAdapter, GitHubAdapter,
-    GitLabAdapter, LocalAiDecisionOutcome, LocalAiRouter, SlackAdapter,
+    build_provider_from_config, check_latest_release, seed_skill_files_best_effort, ClickUpAdapter,
+    GitHubAdapter, GitLabAdapter, LocalAiDecisionOutcome, LocalAiRouter, SlackAdapter,
 };
 use crate::infrastructure::db::{
     AccountRecord, AccountRepo, AiSkillRepo, CalendarSlotRecord, CalendarSlotRepo, Database,
     DemandItemRecord, DemandRepo, HolidayRepo, LocalAiSettingsRepo, OvertimeLogRecord,
     ScheduleBlockRecord, ScheduleBlockRepo, SettingsRepo, TaskCorrelationRecord, TaskItemRecord,
-    TaskRepo, TimecardRepo, UiPrefRepo, WellnessDailyLogRecord,
+    TaskRepo, TimeOffEntryRecord, TimeOffRepo, TimecardRepo, UiPrefRepo, WellnessDailyLogRecord,
 };
 
 const PREF_ONBOARDING_COMPLETED: &str = "onboarding_completed";
@@ -103,6 +103,7 @@ pub struct CadenceAppService {
     block_repo: ScheduleBlockRepo,
     pref_repo: UiPrefRepo,
     holiday_repo: HolidayRepo,
+    time_off_repo: TimeOffRepo,
     skill_repo: AiSkillRepo,
     local_ai_repo: LocalAiSettingsRepo,
     task_repo: TaskRepo,
@@ -135,6 +136,7 @@ impl CadenceAppService {
     ) -> Result<Self, AppError> {
         let pref_repo = UiPrefRepo::new(db.clone());
         let holiday_repo = HolidayRepo::new(db.clone());
+        let time_off_repo = TimeOffRepo::new(db.clone());
         let skill_repo = AiSkillRepo::new(db.clone());
         let local_ai_repo = LocalAiSettingsRepo::new(db.clone());
         let task_repo = TaskRepo::new(db.clone());
@@ -171,6 +173,7 @@ impl CadenceAppService {
             block_repo: ScheduleBlockRepo::new(db),
             pref_repo,
             holiday_repo,
+            time_off_repo,
             skill_repo,
             local_ai_repo,
             task_repo,
@@ -433,7 +436,8 @@ impl CadenceAppService {
         let in_busy = is_in_busy_meeting(&slots, self.clock.now_utc());
         let is_holiday_today = self
             .find_holiday_for_date(&today, &settings.country_code)?
-            .is_some();
+            .is_some()
+            || self.time_off_repo.find_for_date(&today)?.is_some();
         Ok(compute_dnd_state_with_holiday(
             manual_enabled,
             in_busy,
@@ -498,8 +502,11 @@ impl CadenceAppService {
         };
 
         let today_holiday = self.find_holiday_for_date(&workday_date, &settings.country_code)?;
-        let is_holiday_today = today_holiday.is_some();
-        let today_holiday_name = today_holiday.map(|h| h.name);
+        let today_time_off = self.time_off_repo.find_for_date(&workday_date)?;
+        let is_holiday_today = today_holiday.is_some() || today_time_off.is_some();
+        let today_holiday_name = today_holiday
+            .map(|h| h.name)
+            .or_else(|| today_time_off.map(|t| t.label));
         let local_ai_config = local_ai_config_from_record(self.local_ai_repo.get()?);
 
         let dnd = self.compute_dnd_now(&settings, manual_dnd)?;
@@ -1184,12 +1191,21 @@ impl CadenceAppService {
             .map(|rec| wellness_snapshot_from_record(&rec));
         let blocks = self.list_blocks_for_date(workday_date)?;
         let cc = settings.country_code.trim().to_ascii_uppercase();
-        let holidays: Vec<Holiday> = self
+        let mut holidays: Vec<Holiday> = self
             .holiday_repo
             .find_for_date(workday_date, &cc)?
             .into_iter()
             .map(holiday_from_record)
             .collect();
+        if let Some(time_off) = self.time_off_repo.find_for_date(workday_date)? {
+            holidays.push(Holiday {
+                date: workday_date.to_string(),
+                country_code: cc,
+                scope: HolidayScope::Custom,
+                name: time_off.label,
+                source: HolidaySource::Manual,
+            });
+        }
 
         Ok(build_daily_report(
             workday_date,
@@ -1232,12 +1248,35 @@ impl CadenceAppService {
             .map(wellness_snapshot_from_record)
             .collect();
 
-        let holidays: Vec<Holiday> = self
+        let mut holidays: Vec<Holiday> = self
             .holiday_repo
             .list_for_month(year_month, &cc)?
             .into_iter()
             .map(holiday_from_record)
             .collect();
+        for entry in self.time_off_repo.list_all()? {
+            if let (Ok(mut d), Ok(end)) = (
+                NaiveDate::parse_from_str(&entry.start_date, "%Y-%m-%d"),
+                NaiveDate::parse_from_str(&entry.end_date, "%Y-%m-%d"),
+            ) {
+                while d <= end {
+                    let iso = d.format("%Y-%m-%d").to_string();
+                    if iso.starts_with(year_month) {
+                        holidays.push(Holiday {
+                            date: iso,
+                            country_code: cc.clone(),
+                            scope: HolidayScope::Custom,
+                            name: entry.label.clone(),
+                            source: HolidaySource::Manual,
+                        });
+                    }
+                    match d.succ_opt() {
+                        Some(next) => d = next,
+                        None => break,
+                    }
+                }
+            }
+        }
 
         Ok(build_monthly_report(
             year_month, &sessions, &wellness, &holidays,
@@ -2547,6 +2586,139 @@ impl CadenceAppService {
             source: "deterministic_fallback".to_string(),
             ranked: rank_tasks_deterministic(&domain_tasks),
         })
+    }
+
+    // --- v0.4.0 Timecard Adjustment, Time-Off & Release Update Checker ---
+
+    pub fn adjust_timecard(
+        &self,
+        input: AdjustTimecardInput,
+    ) -> Result<WorkdaySessionDto, AppError> {
+        validate_iso_date(&input.workday_date)?;
+        let today = self.clock.today_date();
+        let settings = self.load_settings()?;
+
+        let parse_opt =
+            |field: &str, raw: Option<String>| -> Result<Option<DateTime<Utc>>, AppError> {
+                match raw {
+                    None => Ok(None),
+                    Some(s) => {
+                        let trimmed = s.trim();
+                        if trimmed.is_empty() {
+                            return Ok(None);
+                        }
+                        parse_utc_iso(trimmed).map(Some).ok_or_else(|| {
+                            AppError::Validation(format!("invalid {field} timestamp"))
+                        })
+                    }
+                }
+            };
+
+        let clock_in = parse_opt("clock_in", input.clock_in)?;
+        let lunch_out = parse_opt("lunch_out", input.lunch_out)?;
+        let lunch_in = parse_opt("lunch_in", input.lunch_in)?;
+        let clock_out = parse_opt("clock_out", input.clock_out)?;
+
+        let overtime_sum: i64 = self
+            .timecard_repo
+            .list_overtime_logs(&input.workday_date)?
+            .iter()
+            .map(|l| l.minutes_logged)
+            .sum();
+
+        let mut session = match self.timecard_repo.get_session(&input.workday_date)? {
+            Some(rec) => session_from_record(rec, &settings, overtime_sum),
+            None => WorkdaySession::new_for_date(input.workday_date.clone(), &settings),
+        };
+
+        session.apply_manual_adjustment(
+            &today,
+            clock_in,
+            lunch_out,
+            lunch_in,
+            clock_out,
+            input.reason,
+            self.clock.now_utc(),
+            &settings,
+        )?;
+
+        self.timecard_repo
+            .upsert_session(&session_to_record(&session))?;
+        Ok(WorkdaySessionDto::from(&session))
+    }
+
+    pub fn list_time_off(&self) -> Result<Vec<TimeOffEntryDto>, AppError> {
+        Ok(self
+            .time_off_repo
+            .list_all()?
+            .into_iter()
+            .map(TimeOffEntryDto::from)
+            .collect())
+    }
+
+    pub fn save_time_off(&self, input: SaveTimeOffInput) -> Result<TimeOffEntryDto, AppError> {
+        let kind = input.kind.trim();
+        if kind != "vacation" && kind != "day_off" {
+            return Err(AppError::Validation(format!(
+                "invalid time-off kind '{kind}' (expected 'vacation' or 'day_off')"
+            )));
+        }
+        validate_iso_date(&input.start_date)?;
+        validate_iso_date(&input.end_date)?;
+        if input.end_date < input.start_date {
+            return Err(AppError::Validation(
+                "end_date must be on or after start_date".to_string(),
+            ));
+        }
+        let label = input.label.trim();
+        if label.is_empty() {
+            return Err(AppError::Validation(
+                "time-off label cannot be empty".to_string(),
+            ));
+        }
+
+        let id = input
+            .id
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("to-{}", Uuid::new_v4()));
+
+        let rec = TimeOffEntryRecord {
+            id,
+            kind: kind.to_string(),
+            start_date: input.start_date,
+            end_date: input.end_date,
+            label: label.chars().take(120).collect(),
+            created_at: fmt_utc_iso(self.clock.now_utc()),
+        };
+        self.time_off_repo.upsert(&rec)?;
+        Ok(TimeOffEntryDto::from(rec))
+    }
+
+    pub fn delete_time_off(&self, id: &str) -> Result<(), AppError> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return Err(AppError::Validation("time-off id is required".to_string()));
+        }
+        self.time_off_repo.delete(trimmed)?;
+        Ok(())
+    }
+
+    pub async fn check_for_updates(&self) -> Result<UpdateCheckResultDto, AppError> {
+        let current_version = env!("CARGO_PKG_VERSION");
+        let github_pat = self
+            .account_repo
+            .list()?
+            .into_iter()
+            .find(|a| a.provider == "github" && a.is_enabled)
+            .and_then(|acc| {
+                self.secret_store
+                    .get_secret(&format!("pat:{}:token", acc.id))
+                    .ok()
+                    .flatten()
+            });
+
+        Ok(check_latest_release(current_version, github_pat.as_deref()).await)
     }
 }
 

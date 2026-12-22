@@ -86,6 +86,8 @@ pub struct WorkdaySession {
     pub lunch_actual_min: i64,
     pub overtime_authorized_min: i64,
     pub overtime_exceeds_cap: bool,
+    #[serde(default)]
+    pub adjustment_reason: Option<String>,
 }
 
 fn default_end_utc(workday_date: &str, settings: &WorkdaySettings) -> Option<DateTime<Utc>> {
@@ -115,6 +117,7 @@ impl WorkdaySession {
             lunch_actual_min: 0,
             overtime_authorized_min: 0,
             overtime_exceeds_cap: false,
+            adjustment_reason: None,
         }
     }
 
@@ -229,6 +232,95 @@ impl WorkdaySession {
                 self.status = WorkdayStatus::Working;
                 self.clock_out_at = None;
             }
+        }
+
+        self.recompute_live(now_utc, settings);
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_manual_adjustment(
+        &mut self,
+        today_date: &str,
+        clock_in: Option<DateTime<Utc>>,
+        lunch_out: Option<DateTime<Utc>>,
+        lunch_in: Option<DateTime<Utc>>,
+        clock_out: Option<DateTime<Utc>>,
+        reason: Option<String>,
+        now_utc: DateTime<Utc>,
+        settings: &WorkdaySettings,
+    ) -> Result<(), DomainError> {
+        let target_date =
+            NaiveDate::parse_from_str(&self.workday_date, "%Y-%m-%d").map_err(|_| {
+                DomainError::InvalidTimeFormat {
+                    field: "workday_date".to_string(),
+                    value: self.workday_date.clone(),
+                }
+            })?;
+        let today = NaiveDate::parse_from_str(today_date, "%Y-%m-%d").map_err(|_| {
+            DomainError::InvalidTimeFormat {
+                field: "today_date".to_string(),
+                value: today_date.to_string(),
+            }
+        })?;
+        if target_date > today {
+            return Err(DomainError::InvalidWorkdayDate(format!(
+                "{} (cannot adjust a future workday date)",
+                self.workday_date
+            )));
+        }
+
+        let ordered: [(&str, Option<DateTime<Utc>>); 4] = [
+            ("clock_in", clock_in),
+            ("lunch_out", lunch_out),
+            ("lunch_in", lunch_in),
+            ("clock_out", clock_out),
+        ];
+        let mut prev: Option<(&str, DateTime<Utc>)> = None;
+        for (name, ts_opt) in ordered {
+            if let Some(ts) = ts_opt {
+                if let Some((prev_name, prev_ts)) = prev {
+                    if ts < prev_ts {
+                        return Err(DomainError::InvalidTimeRange {
+                            start: prev_name.to_string(),
+                            end: name.to_string(),
+                        });
+                    }
+                }
+                prev = Some((name, ts));
+            }
+        }
+
+        let sanitized_reason = reason.and_then(|r| {
+            let trimmed = r.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.chars().take(200).collect::<String>())
+            }
+        });
+
+        self.clock_in_at = clock_in;
+        self.lunch_out_at = lunch_out;
+        self.lunch_in_at = lunch_in;
+        self.clock_out_at = clock_out;
+        self.adjustment_reason = sanitized_reason;
+
+        self.status = if clock_out.is_some() {
+            WorkdayStatus::Ended
+        } else if lunch_out.is_some() && lunch_in.is_none() {
+            WorkdayStatus::Lunch
+        } else if clock_in.is_some() {
+            WorkdayStatus::Working
+        } else {
+            WorkdayStatus::NotStarted
+        };
+
+        // Reset derived lunch/work fields so manual adjustment recalculates cleanly.
+        self.lunch_actual_min = 0;
+        self.lunch_delta_min = 0;
+        if self.clock_in_at.is_none() {
+            self.actual_work_min = 0;
         }
 
         self.recompute_live(now_utc, settings);

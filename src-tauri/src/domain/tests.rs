@@ -1116,3 +1116,78 @@ fn draft_replies_deterministic_returns_three_localized_options_without_prompt_in
         }
     }
 }
+
+#[test]
+fn updater_semver_comparison_handles_v_prefix_and_prereleases() {
+    use crate::domain::is_newer_version;
+
+    // Assert
+    assert!(is_newer_version("0.3.0", "v0.4.0"));
+    assert!(is_newer_version("0.4.0-beta.1", "0.4.0"));
+    assert!(is_newer_version("0.4.0-alpha.2", "v0.4.0-alpha.10"));
+    assert!(is_newer_version("0.4.0-alpha", "0.4.0-beta"));
+    assert!(!is_newer_version("0.4.0", "v0.4.0"));
+    assert!(!is_newer_version("0.4.0", "v0.4.0-beta.1"));
+    assert!(!is_newer_version("0.4.0", "v0.3.9"));
+    assert!(!is_newer_version("0.4.0", "invalid-tag"));
+}
+
+#[test]
+fn timecard_manual_adjustment_validates_order_future_date_and_recalculates() {
+    // Arrange
+    let settings = WorkdaySettings::default(); // 09:00-18:00, 60m lunch => 480m target
+    let mut session = WorkdaySession::new_for_date("2026-05-10".to_string(), &settings);
+    let now = utc(18, 0, 0); // 2026-05-11
+
+    // Act: valid past-day adjustment with 75m lunch (+15m delta) and 8h worked (0m balance)
+    let ok_res = session.apply_manual_adjustment(
+        "2026-05-11",
+        Some(Utc.with_ymd_and_hms(2026, 5, 10, 9, 0, 0).unwrap()),
+        Some(Utc.with_ymd_and_hms(2026, 5, 10, 12, 0, 0).unwrap()),
+        Some(Utc.with_ymd_and_hms(2026, 5, 10, 13, 15, 0).unwrap()),
+        Some(Utc.with_ymd_and_hms(2026, 5, 10, 18, 15, 0).unwrap()),
+        Some(format!("  {}  ", "a".repeat(250))),
+        now,
+        &settings,
+    );
+
+    // Reject chronological violation
+    let mut bad_order = WorkdaySession::new_for_date("2026-05-10".to_string(), &settings);
+    let order_err = bad_order.apply_manual_adjustment(
+        "2026-05-11",
+        Some(Utc.with_ymd_and_hms(2026, 5, 10, 10, 0, 0).unwrap()),
+        Some(Utc.with_ymd_and_hms(2026, 5, 10, 9, 30, 0).unwrap()),
+        None,
+        None,
+        None,
+        now,
+        &settings,
+    );
+
+    // Reject future date
+    let mut future = WorkdaySession::new_for_date("2026-05-12".to_string(), &settings);
+    let future_err = future.apply_manual_adjustment(
+        "2026-05-11",
+        Some(Utc.with_ymd_and_hms(2026, 5, 12, 9, 0, 0).unwrap()),
+        None,
+        None,
+        None,
+        None,
+        now,
+        &settings,
+    );
+
+    // Assert
+    assert!(ok_res.is_ok());
+    assert_eq!(session.status, WorkdayStatus::Ended);
+    assert_eq!(session.lunch_actual_min, 75);
+    assert_eq!(session.lunch_delta_min, 15);
+    assert_eq!(session.actual_work_min, 480);
+    assert_eq!(session.balance_min, 0);
+    assert_eq!(
+        session.adjustment_reason.as_deref().map(str::len),
+        Some(200)
+    );
+    assert!(order_err.is_err());
+    assert!(future_err.is_err());
+}

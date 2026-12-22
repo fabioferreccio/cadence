@@ -1,6 +1,7 @@
 pub mod clickup;
 pub mod clock;
 pub mod github;
+pub mod github_releases;
 pub mod gitlab;
 pub mod google_calendar;
 pub mod holidays;
@@ -17,6 +18,7 @@ mod tests;
 pub use clickup::{parse_clickup_tasks_json, ClickUpAdapter};
 pub use clock::{FakeClock, SystemClock};
 pub use github::{parse_github_issues_json, GitHubAdapter};
+pub use github_releases::{check_latest_release, parse_github_latest_release, ParsedRelease};
 pub use gitlab::{
     map_gitlab_pipeline_status, parse_gitlab_issues_json, parse_gitlab_mrs_json, GitLabAdapter,
 };

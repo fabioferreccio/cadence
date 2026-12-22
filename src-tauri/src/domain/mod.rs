@@ -10,6 +10,7 @@ pub mod settings;
 pub mod tasks;
 pub mod timecard;
 pub mod timer;
+pub mod updater;
 pub mod window_bounds;
 
 #[cfg(test)]
@@ -61,4 +62,5 @@ pub use timecard::{OvertimeLog, SleepGapResolution, TimecardPunch, WorkdaySessio
 pub use timer::{
     TickOutcome, TimerAction, TimerEngine, TimerRunState, TimerSnapshot, SLEEP_GAP_THRESHOLD_SECS,
 };
+pub use updater::is_newer_version;
 pub use window_bounds::{clamp_widget_position, MonitorRect, WidgetBounds};

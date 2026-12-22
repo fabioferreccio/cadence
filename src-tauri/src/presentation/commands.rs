@@ -5,11 +5,12 @@ use tauri::{AppHandle, Manager, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::application::dto::{
-    AccountDto, BackupImportResult, BootstrapState, CalendarSlotDto, ConnectIcsInput,
-    ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DeliveryResultDto, DemandItemDto,
-    DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft, LocalEventDraft, MonitorRectDto,
-    RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto, ScheduleBlockDto, SyncStatusEvent,
-    TaskCorrelationDto, TaskItemDto, TaskTriageResultDto, TimerSnapshotDto, TimerTickEvent,
+    AccountDto, AdjustTimecardInput, BackupImportResult, BootstrapState, CalendarSlotDto,
+    ConnectIcsInput, ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DeliveryResultDto,
+    DemandItemDto, DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft, LocalEventDraft,
+    MonitorRectDto, RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto, SaveTimeOffInput,
+    ScheduleBlockDto, SyncStatusEvent, TaskCorrelationDto, TaskItemDto, TaskTriageResultDto,
+    TimeOffEntryDto, TimecardUpdatedEvent, TimerSnapshotDto, TimerTickEvent, UpdateCheckResultDto,
     WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
 };
 use crate::application::error::AppError;
@@ -767,4 +768,64 @@ pub async fn triage_tasks_ai(
     service: State<'_, SharedService>,
 ) -> Result<TaskTriageResultDto, CommandError> {
     service.triage_tasks_ai().await.map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn adjust_timecard(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    input: AdjustTimecardInput,
+) -> Result<WorkdaySessionDto, CommandError> {
+    let session = service.adjust_timecard(input).map_err(CommandError::from)?;
+    emit_timecard_updated(
+        &app,
+        &TimecardUpdatedEvent {
+            workday_date: session.workday_date.clone(),
+            balance_min: session.balance_min,
+            lunch_delta_min: session.lunch_delta_min,
+        },
+    );
+    emit_schedule_updated(&app, &session.workday_date);
+    Ok(session)
+}
+
+#[tauri::command]
+pub fn list_time_off(
+    service: State<'_, SharedService>,
+) -> Result<Vec<TimeOffEntryDto>, CommandError> {
+    service.list_time_off().map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn save_time_off(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    input: SaveTimeOffInput,
+) -> Result<TimeOffEntryDto, CommandError> {
+    let entry = service.save_time_off(input).map_err(CommandError::from)?;
+    let today = service.clock().today_date();
+    emit_schedule_updated(&app, &today);
+    Ok(entry)
+}
+
+#[tauri::command]
+pub fn delete_time_off(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    id: String,
+) -> Result<(), CommandError> {
+    service.delete_time_off(&id).map_err(CommandError::from)?;
+    let today = service.clock().today_date();
+    emit_schedule_updated(&app, &today);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn check_for_updates(
+    service: State<'_, SharedService>,
+) -> Result<UpdateCheckResultDto, CommandError> {
+    service
+        .check_for_updates()
+        .await
+        .map_err(CommandError::from)
 }

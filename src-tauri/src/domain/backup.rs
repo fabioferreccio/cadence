@@ -61,6 +61,8 @@ pub struct BackupSessionItem {
     pub lunch_delta_min: i64,
     pub sleep_gap_min: i64,
     pub balance_min: i64,
+    #[serde(default)]
+    pub adjustment_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
