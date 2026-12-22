@@ -57,7 +57,7 @@ for (const file of walk(srcDir, ['.ts', '.tsx'])) {
   });
 }
 
-// 3. 1:1 IPC Command Parity Gate across lib.rs, commands.rs, and cadenceClient.ts
+// 3. 1:1 IPC Command Parity Gate across lib.rs, commands.rs, and tauriClient.ts
 const libRs = fs.readFileSync(path.join(ROOT, 'src-tauri', 'src', 'lib.rs'), 'utf8');
 const handlerMatch = libRs.match(/tauri::generate_handler!\[([\s\S]*?)\]/);
 const libCommands = handlerMatch
@@ -76,7 +76,7 @@ const cmdMatches = [...commandsRs.matchAll(/#\[tauri::command\]\s*pub (?:async )
   .map((m) => m[1])
   .sort();
 
-const clientTs = fs.readFileSync(path.join(ROOT, 'src', 'api', 'cadenceClient.ts'), 'utf8');
+const clientTs = fs.readFileSync(path.join(ROOT, 'src', 'api', 'tauriClient.ts'), 'utf8');
 const invokeMatches = [...clientTs.matchAll(/invoke(?:<[^>]+>)?\(\s*'([a-z0-9_]+)'/g)]
   .map((m) => m[1])
   .filter((v, i, a) => a.indexOf(v) === i)
@@ -91,7 +91,7 @@ if (JSON.stringify(libCommands) !== JSON.stringify(invokeMatches)) {
   const missingInClient = libCommands.filter((c) => !invokeMatches.includes(c));
   const extraInClient = invokeMatches.filter((c) => !libCommands.includes(c));
   errors.push(
-    `[IPC Parity] lib.rs (${libCommands.length}) != cadenceClient.ts (${invokeMatches.length}). Missing: [${missingInClient.join(', ')}], Extra: [${extraInClient.join(', ')}]`,
+    `[IPC Parity] lib.rs (${libCommands.length}) != tauriClient.ts (${invokeMatches.length}). Missing: [${missingInClient.join(', ')}], Extra: [${extraInClient.join(', ')}]`,
   );
 }
 
