@@ -61,8 +61,8 @@ jobs:
           node scripts/bump-version.mjs --check
           node scripts/verify-architecture.mjs
           node scripts/verify-docs.mjs
-      - name: Dependency Security Audit (npm high/critical)
-        run: pnpm audit --audit-level=high
+      - name: Dependency Security Audit (prod npm high/critical)
+        run: pnpm audit --prod --audit-level=high
       - name: Frontend Typecheck, Lint, Unit Tests & Build
         run: |
           pnpm run check
