@@ -3,13 +3,16 @@
 All notable changes to **Cadence** (`com.ferreccio.cadence`) are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [0.4.0-beta.1] - 2026-12-22
+## [0.4.0] - 2026-12-22
 
 ### Breaking Changes
 - None.
 
 ### Features
-- Milestone update (summarize delivered features here).
+- **Manual & Retroactive Timecard Adjustments**: Added `AdjustTimecardModal` accessible from `TimecardCard` (today) and `ReportsModal` (any past date), with chronological punch validation, non-future enforcement, optional 200-char reason (`workday_sessions.adjustment_reason` via SQLite Migration `005`), deterministic balance recalculation, and `Adjusted` badge.
+- **Vacation & Day-Off Management (`time_off_entries`)**: Added `time_off_entries` (`vacation` date ranges and `day_off` entries) in Migration `005`, managed in `Settings -> Holidays & Time Off`. Covered dates automatically receive `target_work_min = 0` in Daily/Monthly reports (preventing false deficits) and suppress Tier 2/3 wellness & Pomodoro alerts (identical to holidays).
+- **Lightweight GitHub Release Update Checker**: Added pure-domain SemVer 2.0.0 comparator (`domain/updater.rs`), PAT-aware `github_releases.rs` adapter (reusing OS Keychain GitHub PAT when connected, silent `unavailable` fallback when offline/404), dismissible `UpdateBanner` in `HeaderBar`, and manual **Check for updates** control in `Settings -> Preferences`.
+- **i18n & Backup Parity**: Complete 4-locale (`en`, `pt-BR`, `es`, `it`) coverage and secret-free backup support for `adjustment_reason` and `time_off_entries`.
 
 ### Fixes
 - None.
