@@ -579,6 +579,14 @@ pub struct SleepGapDetectedEvent {
     pub woke_at_utc: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BlockCompletedEvent {
+    pub block_id: Option<String>,
+    pub block_type: Option<BlockType>,
+    pub completed_title: String,
+    pub next_title: Option<String>,
+}
+
 pub fn settings_from_record(r: SettingsRecord) -> WorkdaySettings {
     WorkdaySettings {
         start_time: r.start_time,

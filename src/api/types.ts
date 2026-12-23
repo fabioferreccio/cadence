@@ -562,12 +562,20 @@ export interface SleepGapDetectedEvent {
   woke_at_utc: string;
 }
 
+export interface BlockCompletedEvent {
+  block_id: string | null;
+  block_type: BlockType | null;
+  completed_title: string;
+  next_title: string | null;
+}
+
 export interface CadenceEventMap {
   'cadence://timer-tick': TimerTickEvent;
   'cadence://schedule-updated': ScheduleUpdatedEvent;
   'cadence://timecard-updated': TimecardUpdatedEvent;
   'cadence://sync-status': SyncStatusEvent;
   'cadence://sleep-gap-detected': SleepGapDetectedEvent;
+  'cadence://block-completed': BlockCompletedEvent;
 }
 
 export type CadenceEventName = keyof CadenceEventMap;

@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { BootstrapState, SleepGapDetectedEvent } from '../api/cadenceClient';
+import type {
+  BlockCompletedEvent,
+  BootstrapState,
+  SleepGapDetectedEvent,
+} from '../api/cadenceClient';
 import { useCadenceClient } from './CadenceClientContext';
 import {
   CADENCE_BOOTSTRAP_KEY,
@@ -17,6 +21,7 @@ export interface CadenceEventState {
 
 export function useCadenceEvents(
   onSleepGapDetected?: (payload: SleepGapDetectedEvent) => void,
+  onBlockCompleted?: (payload: BlockCompletedEvent) => void,
 ): CadenceEventState {
   const client = useCadenceClient();
   const queryClient = useQueryClient();
@@ -112,13 +117,19 @@ export function useCadenceEvents(
       }),
     );
 
+    void register(
+      client.onEvent('cadence://block-completed', (payload) => {
+        onBlockCompleted?.(payload);
+      }),
+    );
+
     return () => {
       disposed = true;
       for (const unlisten of unlisteners) {
         unlisten();
       }
     };
-  }, [client, onSleepGapDetected, queryClient]);
+  }, [client, onSleepGapDetected, onBlockCompleted, queryClient]);
 
   return {
     syncingAccountIds: Array.from(syncingSet),

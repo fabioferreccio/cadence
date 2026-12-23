@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Account, CadenceClient, Locale, SleepGapDetectedEvent } from './api/cadenceClient';
+import type {
+  Account,
+  BlockCompletedEvent,
+  CadenceClient,
+  Locale,
+  SleepGapDetectedEvent,
+} from './api/cadenceClient';
 import { ActionableToast } from './components/ActionableToast';
 import { CalmBreakCard } from './components/CalmBreakCard';
 import { HeaderBar } from './components/HeaderBar';
+import { playCompletionChime } from './components/soundChime';
 import { ConnectionsCard } from './features/ConnectionsCard';
 import { DailyTimeline, type RebalanceNotice } from './features/DailyTimeline';
 import { DemandHubPanel } from './features/DemandHubPanel';
@@ -62,7 +69,22 @@ function CadenceShell() {
     setSleepGapOverride(payload);
   }, []);
 
-  const eventState = useCadenceEvents(handleSleepGapDetected);
+  const handleBlockCompleted = useCallback(
+    (payload: BlockCompletedEvent) => {
+      if (miniWidgetOnly) return;
+      if (state?.dnd.suppress_tier2_tier3) return;
+      playCompletionChime(payload.block_type);
+      const isFocus = payload.block_type === 'pomodoro' || payload.block_type === 'triage';
+      if (isFocus && state?.settings.tier3_break_overlay) {
+        setCalmBreakOpen(true);
+      } else {
+        setToastOpen(true);
+      }
+    },
+    [miniWidgetOnly, state?.dnd.suppress_tier2_tier3, state?.settings.tier3_break_overlay],
+  );
+
+  const eventState = useCadenceEvents(handleSleepGapDetected, handleBlockCompleted);
 
   const saveSettings = useSaveSettings();
   const completeOnboarding = useCompleteOnboarding();

@@ -19,14 +19,14 @@ use crate::application::dto::{
     release_channel_from_version, session_from_record, session_to_record, settings_from_record,
     settings_to_record, skill_from_record, skill_to_record, slot_from_record,
     wellness_snapshot_from_record, AccountAuthStatus, AccountDto, AccountProvider,
-    AdjustTimecardInput, BackupImportResult, BootstrapState, CalendarSlotDto, ConnectIcsInput,
-    ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DayOverviewDto, DeliveryResultDto,
-    DemandItemDto, DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft,
-    GlobalShortcutItemDto, LocalEventDraft, MonitorRectDto, OvertimeLogDto, RebalanceResult,
-    RsvpCalendarInput, RsvpCalendarResultDto, RuntimeMetricsDto, SaveTimeOffInput,
-    ScheduleBlockDto, SleepGapDetectedEvent, SyncStatusEvent, TaskCorrelationDto, TaskItemDto,
-    TaskTriageResultDto, TimeOffEntryDto, TimecardUpdatedEvent, TimerSnapshotDto, TimerTickEvent,
-    UpdateCheckResultDto, WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
+    AdjustTimecardInput, BackupImportResult, BlockCompletedEvent, BootstrapState, CalendarSlotDto,
+    ConnectIcsInput, ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DayOverviewDto,
+    DeliveryResultDto, DemandItemDto, DemandReplyDraftsDto, DndStateDto,
+    ExternalCalendarEventDraft, GlobalShortcutItemDto, LocalEventDraft, MonitorRectDto,
+    OvertimeLogDto, RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto, RuntimeMetricsDto,
+    SaveTimeOffInput, ScheduleBlockDto, SleepGapDetectedEvent, SyncStatusEvent, TaskCorrelationDto,
+    TaskItemDto, TaskTriageResultDto, TimeOffEntryDto, TimecardUpdatedEvent, TimerSnapshotDto,
+    TimerTickEvent, UpdateCheckResultDto, WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
 };
 use crate::application::error::AppError;
 use crate::application::ports::{
@@ -82,6 +82,7 @@ pub struct ServiceTickResult {
     pub sleep_gap_event: Option<SleepGapDetectedEvent>,
     pub schedule_updated_date: Option<String>,
     pub timecard_updated: Option<TimecardUpdatedEvent>,
+    pub completed_block: Option<BlockCompletedEvent>,
     pub dnd: DndStateDto,
     pub timer_snapshot: TimerSnapshotDto,
 }
@@ -742,6 +743,7 @@ impl CadenceAppService {
                 sleep_gap_event: None,
                 schedule_updated_date: None,
                 timecard_updated,
+                completed_block: None,
                 dnd,
                 timer_snapshot: current_snap,
             }),
@@ -750,6 +752,7 @@ impl CadenceAppService {
                 sleep_gap_event: None,
                 schedule_updated_date: None,
                 timecard_updated,
+                completed_block: None,
                 dnd,
                 timer_snapshot: snap,
             }),
@@ -787,11 +790,23 @@ impl CadenceAppService {
                     rt.timer.snapshot()
                 };
 
+                let completed_title = block_id
+                    .as_deref()
+                    .and_then(|id| blocks.iter().find(|b| b.id == id))
+                    .map(|b| b.title.clone())
+                    .unwrap_or_else(|| "Focus Block".to_string());
+
                 Ok(ServiceTickResult {
                     timer_event: Some(TimerTickEvent::from(&next_snap)),
                     sleep_gap_event: None,
                     schedule_updated_date: Some(today),
                     timecard_updated,
+                    completed_block: Some(BlockCompletedEvent {
+                        block_id,
+                        block_type,
+                        completed_title,
+                        next_title: next_snap.active_block_title.clone(),
+                    }),
                     dnd,
                     timer_snapshot: next_snap,
                 })
@@ -809,6 +824,7 @@ impl CadenceAppService {
                 }),
                 schedule_updated_date: None,
                 timecard_updated,
+                completed_block: None,
                 dnd,
                 timer_snapshot: current_snap,
             }),

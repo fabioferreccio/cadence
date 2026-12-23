@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tauri::Manager;
+use tauri_plugin_notification::NotificationExt;
 
 use crate::application::ports::SecretStore;
 use crate::application::services::CadenceAppService;
@@ -32,8 +33,8 @@ use crate::presentation::commands::{
     update_demand_status, SharedService,
 };
 use crate::presentation::events::{
-    emit_schedule_updated, emit_sleep_gap_detected, emit_sync_status, emit_timecard_updated,
-    emit_timer_tick,
+    emit_block_completed, emit_schedule_updated, emit_sleep_gap_detected, emit_sync_status,
+    emit_timecard_updated, emit_timer_tick,
 };
 use crate::presentation::shortcuts::register_global_shortcuts;
 use crate::presentation::tray::{setup_tray, update_tray_state};
@@ -109,6 +110,26 @@ pub fn run() {
                         }
                         if let Some(tc) = result.timecard_updated {
                             emit_timecard_updated(&tick_app, &tc);
+                        }
+                        if let Some(completed) = result.completed_block {
+                            if !result.dnd.suppress_tier2_tier3 {
+                                emit_block_completed(&tick_app, &completed);
+                                let body = match completed.next_title.as_deref() {
+                                    Some(next) => {
+                                        format!(
+                                            "{} concluído · A seguir: {}",
+                                            completed.completed_title, next
+                                        )
+                                    }
+                                    None => format!("{} concluído!", completed.completed_title),
+                                };
+                                let _ = tick_app
+                                    .notification()
+                                    .builder()
+                                    .title("Cadence")
+                                    .body(body)
+                                    .show();
+                            }
                         }
                         if result.dnd.hide_mini_widget && !last_hide_widget {
                             apply_mini_widget_visibility(&tick_app, false);
