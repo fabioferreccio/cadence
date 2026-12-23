@@ -525,6 +525,7 @@ export interface BootstrapState {
   metrics: RuntimeMetrics;
   is_holiday_today: boolean;
   today_holiday_name: string | null;
+  cumulative_balance_min?: number;
   local_ai_config: LocalAiConfig;
   local_ai_health: LocalAiHealth;
 }
@@ -574,6 +575,13 @@ export type CadenceEventName = keyof CadenceEventMap;
 export interface AppError {
   code: string;
   message: string;
+}
+
+export interface GlobalShortcutItem {
+  id: string;
+  label: string;
+  accelerator: string | null;
+  enabled: boolean;
 }
 
 export interface CadenceClient {
@@ -644,6 +652,8 @@ export interface CadenceClient {
   getDayOverview(workdayDate: string): Promise<DayOverview>;
   getWorkdayMap(yearMonth: string): Promise<WorkdayMap>;
   setTrackingStartDate(date: string | null): Promise<WorkdayMap>;
+  getGlobalShortcuts(): Promise<GlobalShortcutItem[]>;
+  saveGlobalShortcuts(shortcuts: GlobalShortcutItem[]): Promise<GlobalShortcutItem[]>;
   onEvent<K extends CadenceEventName>(
     eventName: K,
     handler: (payload: CadenceEventMap[K]) => void,

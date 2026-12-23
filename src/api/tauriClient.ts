@@ -7,6 +7,7 @@ import type {
   UpdateCheckResult,
   DayOverview,
   WorkdayMap,
+  GlobalShortcutItem,
   WellnessDailyLog,
   Account,
   CalendarSlot,
@@ -123,6 +124,9 @@ export function createTauriCadenceClient(): CadenceClient {
     getDayOverview: (workdayDate) => invoke<DayOverview>('get_day_overview', { workdayDate }),
     getWorkdayMap: (yearMonth) => invoke<WorkdayMap>('get_workday_map', { yearMonth }),
     setTrackingStartDate: (date) => invoke<WorkdayMap>('set_tracking_start_date', { date }),
+    getGlobalShortcuts: () => invoke<GlobalShortcutItem[]>('get_global_shortcuts'),
+    saveGlobalShortcuts: (shortcuts) =>
+      invoke<GlobalShortcutItem[]>('save_global_shortcuts', { shortcuts }),
     onEvent: (eventName, handler) =>
       listen<CadenceEventMap[typeof eventName]>(eventName, (event) => {
         handler(event.payload);

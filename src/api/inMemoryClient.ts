@@ -5,6 +5,7 @@ import type {
   TimeOffEntry,
   WorkdayCellStatus,
   WorkdayMapDay,
+  GlobalShortcutItem,
   WellnessDailyLog,
   OvertimeLog,
   Account,
@@ -532,6 +533,32 @@ export function createInMemoryCadenceClient(
   const inMemoryTimeOff: TimeOffEntry[] = [];
   const inMemorySessionsByDate = new Map<string, WorkdaySession>();
   let inMemoryTrackingStartDate: string | null = null;
+  let inMemoryShortcuts: GlobalShortcutItem[] = [
+    {
+      id: 'toggle_timer',
+      label: 'Start / Pause Pomodoro',
+      accelerator: 'CommandOrControl+Shift+Alt+P',
+      enabled: true,
+    },
+    {
+      id: 'quick_water',
+      label: 'Quick Log Water',
+      accelerator: 'CommandOrControl+Shift+Alt+W',
+      enabled: true,
+    },
+    {
+      id: 'toggle_dnd',
+      label: 'Toggle Meeting-Safe / DND',
+      accelerator: 'CommandOrControl+Shift+Alt+D',
+      enabled: true,
+    },
+    {
+      id: 'toggle_widget',
+      label: 'Show / Hide Mini-Widget',
+      accelerator: 'CommandOrControl+Shift+Alt+M',
+      enabled: true,
+    },
+  ];
 
   const withCorrelations = (): TaskItem[] =>
     inMemoryTasks.map((t) => ({
@@ -1745,6 +1772,13 @@ export function createInMemoryCadenceClient(
       inMemoryTrackingStartDate = date;
       const ym = (date ?? state.workday_date).slice(0, 7);
       return this.getWorkdayMap(ym);
+    },
+    async getGlobalShortcuts() {
+      return structuredClone(inMemoryShortcuts);
+    },
+    async saveGlobalShortcuts(shortcuts) {
+      inMemoryShortcuts = structuredClone(shortcuts);
+      return structuredClone(inMemoryShortcuts);
     },
     async onEvent(eventName, handler) {
       let set = listeners.get(eventName);
