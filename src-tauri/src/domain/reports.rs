@@ -762,3 +762,63 @@ pub fn build_workday_map(
         days,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::holidays::{HolidayScope, HolidaySource};
+
+    #[test]
+    fn future_holiday_and_vacation_take_precedence_over_future() {
+        let settings = WorkdaySettings::default();
+        let holidays = vec![Holiday {
+            date: "2026-12-25".to_string(),
+            country_code: "BR".to_string(),
+            scope: HolidayScope::National,
+            name: "Natal".to_string(),
+            source: HolidaySource::Manual,
+        }];
+        let time_offs = vec![TimeOffRange {
+            kind: "vacation".to_string(),
+            start_date: "2026-12-28".to_string(),
+            end_date: "2026-12-30".to_string(),
+            label: "Year-end Vacation".to_string(),
+        }];
+
+        let map = build_workday_map(
+            "2026-12",
+            "2026-12-10",
+            Some("2026-12-01"),
+            None,
+            &settings,
+            &[],
+            &holidays,
+            &time_offs,
+            &BTreeMap::new(),
+        )
+        .expect("workday map should build");
+
+        let christmas = map
+            .days
+            .iter()
+            .find(|d| d.workday_date == "2026-12-25")
+            .expect("2026-12-25 present");
+        assert_eq!(christmas.status, WorkdayCellStatus::Holiday);
+        assert_eq!(christmas.label.as_deref(), Some("Natal"));
+
+        let vacation_day = map
+            .days
+            .iter()
+            .find(|d| d.workday_date == "2026-12-29")
+            .expect("2026-12-29 present");
+        assert_eq!(vacation_day.status, WorkdayCellStatus::Vacation);
+        assert_eq!(vacation_day.label.as_deref(), Some("Year-end Vacation"));
+
+        let regular_future = map
+            .days
+            .iter()
+            .find(|d| d.workday_date == "2026-12-15")
+            .expect("2026-12-15 present");
+        assert_eq!(regular_future.status, WorkdayCellStatus::Future);
+    }
+}

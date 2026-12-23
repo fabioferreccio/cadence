@@ -8,11 +8,11 @@ use crate::application::dto::{
     AccountDto, AdjustTimecardInput, BackupImportResult, BootstrapState, CalendarSlotDto,
     ConnectIcsInput, ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DayOverviewDto,
     DeliveryResultDto, DemandItemDto, DemandReplyDraftsDto, DndStateDto,
-    ExternalCalendarEventDraft, LocalEventDraft, MonitorRectDto, RebalanceResult,
-    RsvpCalendarInput, RsvpCalendarResultDto, SaveTimeOffInput, ScheduleBlockDto, SyncStatusEvent,
-    TaskCorrelationDto, TaskItemDto, TaskTriageResultDto, TimeOffEntryDto, TimecardUpdatedEvent,
-    TimerSnapshotDto, TimerTickEvent, UpdateCheckResultDto, WellnessDailyLogDto, WidgetBoundsDto,
-    WorkdaySessionDto,
+    ExternalCalendarEventDraft, GlobalShortcutItemDto, LocalEventDraft, MonitorRectDto,
+    RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto, SaveTimeOffInput, ScheduleBlockDto,
+    SyncStatusEvent, TaskCorrelationDto, TaskItemDto, TaskTriageResultDto, TimeOffEntryDto,
+    TimecardUpdatedEvent, TimerSnapshotDto, TimerTickEvent, UpdateCheckResultDto,
+    WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
 };
 use crate::application::error::AppError;
 use crate::application::services::CadenceAppService;
@@ -35,6 +35,7 @@ use crate::presentation::error::CommandError;
 use crate::presentation::events::{
     emit_schedule_updated, emit_sync_status, emit_timecard_updated, emit_timer_tick,
 };
+use crate::presentation::shortcuts::apply_global_shortcuts;
 use crate::presentation::tray::update_tray_state;
 
 pub type SharedService = Arc<CadenceAppService>;
@@ -869,4 +870,24 @@ pub fn set_tracking_start_date(
     service
         .set_tracking_start_date(date)
         .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn get_global_shortcuts(
+    service: State<'_, SharedService>,
+) -> Result<Vec<GlobalShortcutItemDto>, CommandError> {
+    service.get_global_shortcuts().map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn save_global_shortcuts(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    shortcuts: Vec<GlobalShortcutItemDto>,
+) -> Result<Vec<GlobalShortcutItemDto>, CommandError> {
+    let saved = service
+        .save_global_shortcuts(shortcuts)
+        .map_err(CommandError::from)?;
+    apply_global_shortcuts(&app, &saved);
+    Ok(saved)
 }

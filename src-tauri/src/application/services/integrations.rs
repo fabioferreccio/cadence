@@ -900,4 +900,71 @@ impl CadenceAppService {
 
         Ok(check_latest_release(current_version, github_pat.as_deref()).await)
     }
+
+    // --- v0.6.0 Configurable Global Shortcuts ---
+
+    pub fn default_global_shortcuts() -> Vec<GlobalShortcutItemDto> {
+        vec![
+            GlobalShortcutItemDto {
+                id: "toggle_timer".to_string(),
+                label: "Start / Pause Timer".to_string(),
+                accelerator: Some("CommandOrControl+Shift+Alt+P".to_string()),
+                enabled: true,
+            },
+            GlobalShortcutItemDto {
+                id: "quick_water".to_string(),
+                label: "Quick-log Water".to_string(),
+                accelerator: Some("CommandOrControl+Shift+Alt+W".to_string()),
+                enabled: true,
+            },
+            GlobalShortcutItemDto {
+                id: "toggle_dnd".to_string(),
+                label: "Toggle Meeting-Safe / DND".to_string(),
+                accelerator: Some("CommandOrControl+Shift+Alt+D".to_string()),
+                enabled: true,
+            },
+            GlobalShortcutItemDto {
+                id: "toggle_widget".to_string(),
+                label: "Show / Hide Mini-Widget".to_string(),
+                accelerator: Some("CommandOrControl+Shift+Alt+M".to_string()),
+                enabled: true,
+            },
+        ]
+    }
+
+    pub fn get_global_shortcuts(&self) -> Result<Vec<GlobalShortcutItemDto>, AppError> {
+        if let Some(raw) = self.pref_repo.get(PREF_GLOBAL_SHORTCUTS_JSON)? {
+            if let Ok(parsed) = serde_json::from_str::<Vec<GlobalShortcutItemDto>>(&raw) {
+                if !parsed.is_empty() {
+                    return Ok(parsed);
+                }
+            }
+        }
+        Ok(Self::default_global_shortcuts())
+    }
+
+    pub fn save_global_shortcuts(
+        &self,
+        shortcuts: Vec<GlobalShortcutItemDto>,
+    ) -> Result<Vec<GlobalShortcutItemDto>, AppError> {
+        let normalized: Vec<GlobalShortcutItemDto> = shortcuts
+            .into_iter()
+            .map(|mut item| {
+                item.id = item.id.trim().to_string();
+                item.label = item.label.trim().to_string();
+                item.accelerator = item
+                    .accelerator
+                    .map(|a| a.trim().to_string())
+                    .filter(|a| !a.is_empty());
+                item
+            })
+            .filter(|item| !item.id.is_empty())
+            .collect();
+
+        let serialized = serde_json::to_string(&normalized)
+            .map_err(|e| AppError::Validation(format!("failed to serialize shortcuts: {e}")))?;
+        self.pref_repo
+            .set(PREF_GLOBAL_SHORTCUTS_JSON, &serialized)?;
+        Ok(normalized)
+    }
 }

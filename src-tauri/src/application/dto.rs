@@ -347,6 +347,7 @@ pub struct BootstrapState {
     pub today_holiday_name: Option<String>,
     pub local_ai_config: LocalAiConfig,
     pub local_ai_health: LocalAiHealth,
+    pub cumulative_balance_min: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -975,4 +976,14 @@ pub struct DayOverviewDto {
     pub session: WorkdaySessionDto,
     pub calendar_slots: Vec<CalendarSlotDto>,
     pub blocks: Vec<ScheduleBlockDto>,
+}
+
+// --- v0.6.0 Configurable Global Shortcuts DTO ---
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GlobalShortcutItemDto {
+    pub id: String,
+    pub label: String,
+    pub accelerator: Option<String>,
+    pub enabled: bool,
 }

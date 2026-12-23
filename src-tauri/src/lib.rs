@@ -21,14 +21,15 @@ use crate::presentation::commands::{
     clamp_widget_bounds, complete_onboarding, connect_ics_account, connect_oauth_account,
     connect_pat_account, create_external_event, create_local_event, delete_ai_skill,
     delete_holiday, delete_time_off, disconnect_account, draft_demand_replies, export_backup,
-    export_report, get_bootstrap_state, get_daily_report, get_day_overview, get_local_ai_config,
-    get_monthly_report, get_workday_map, hide_calendar_slot, import_backup, link_task_correlation,
-    list_ai_skills, list_demand_queue, list_holidays, list_tasks, list_time_off, log_wellness,
-    punch_timecard, rebalance_day, resolve_sleep_gap, respond_to_calendar_event, save_ai_skill,
-    save_local_ai_config, save_settings, save_time_off, send_demand_reply,
-    set_account_write_enabled, set_manual_dnd, set_mini_widget_visibility, set_tracking_start_date,
-    sync_calendars, sync_demands, sync_holidays, sync_tasks, timer_action, triage_tasks_ai,
-    unlink_task_correlation, update_demand_status, SharedService,
+    export_report, get_bootstrap_state, get_daily_report, get_day_overview, get_global_shortcuts,
+    get_local_ai_config, get_monthly_report, get_workday_map, hide_calendar_slot, import_backup,
+    link_task_correlation, list_ai_skills, list_demand_queue, list_holidays, list_tasks,
+    list_time_off, log_wellness, punch_timecard, rebalance_day, resolve_sleep_gap,
+    respond_to_calendar_event, save_ai_skill, save_global_shortcuts, save_local_ai_config,
+    save_settings, save_time_off, send_demand_reply, set_account_write_enabled, set_manual_dnd,
+    set_mini_widget_visibility, set_tracking_start_date, sync_calendars, sync_demands,
+    sync_holidays, sync_tasks, timer_action, triage_tasks_ai, unlink_task_correlation,
+    update_demand_status, SharedService,
 };
 use crate::presentation::events::{
     emit_schedule_updated, emit_sleep_gap_detected, emit_sync_status, emit_timecard_updated,
@@ -205,6 +206,8 @@ pub fn run() {
             get_day_overview,
             get_workday_map,
             set_tracking_start_date,
+            get_global_shortcuts,
+            save_global_shortcuts,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Cadence");

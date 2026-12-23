@@ -94,6 +94,19 @@ impl TimecardRepo {
         Ok(date)
     }
 
+    pub fn cumulative_balance_since(&self, start_date: &str) -> Result<i64, DbError> {
+        let conn = self.db.lock()?;
+        let total: i64 = conn.query_row(
+            "SELECT COALESCE(SUM(balance_min), 0)
+             FROM workday_sessions
+             WHERE workday_date >= ?1
+               AND (status = 'ended' OR adjustment_reason IS NOT NULL)",
+            params![start_date],
+            |r| r.get(0),
+        )?;
+        Ok(total)
+    }
+
     pub fn upsert_session(&self, session: &WorkdaySessionRecord) -> Result<(), DbError> {
         let conn = self.db.lock()?;
         conn.execute(

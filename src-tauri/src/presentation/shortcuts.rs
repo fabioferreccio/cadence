@@ -1,33 +1,34 @@
 use tauri::{AppHandle, Manager};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
-use crate::application::dto::TimerTickEvent;
+use crate::application::dto::{GlobalShortcutItemDto, TimerTickEvent};
 use crate::domain::{TimerAction, TimerRunState};
 use crate::presentation::commands::{apply_mini_widget_visibility, SharedService};
 use crate::presentation::events::{emit_schedule_updated, emit_timer_tick};
 use crate::presentation::tray::update_tray_state;
 
-/// Registers the 4 global shortcuts from `05-DESIGN-AND-UX.md`:
-/// - `Ctrl+Alt+P`: Start / Pause active Pomodoro
-/// - `Ctrl+Alt+W`: Show / Hide Floating Mini-Widget
-/// - `Ctrl+Alt+D`: Toggle Meeting-Safe / DND Mode
-/// - `Ctrl+Alt+L`: Quick-log 1 glass of water
-///
-/// Logs a warning on collision/OS rejection and never panics.
-pub fn register_global_shortcuts(app: &AppHandle) {
-    let mods = Modifiers::CONTROL | Modifiers::ALT;
-    let shortcuts = [
-        (Shortcut::new(Some(mods), Code::KeyP), "toggle_timer"),
-        (Shortcut::new(Some(mods), Code::KeyW), "toggle_widget"),
-        (Shortcut::new(Some(mods), Code::KeyD), "toggle_dnd"),
-        (Shortcut::new(Some(mods), Code::KeyL), "log_water"),
-    ];
+/// Unregisters all existing global shortcuts and registers only enabled shortcuts
+/// with non-empty accelerators. Ignores OS registration errors gracefully.
+pub fn apply_global_shortcuts(app: &AppHandle, shortcuts: &[GlobalShortcutItemDto]) {
+    let _ = app.global_shortcut().unregister_all();
 
-    for (shortcut, action_name) in shortcuts {
-        let name = action_name.to_string();
+    for item in shortcuts {
+        if !item.enabled {
+            continue;
+        }
+        let Some(acc) = item
+            .accelerator
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+
+        let name = item.id.clone();
         let res = app
             .global_shortcut()
-            .on_shortcut(shortcut, move |app, _sc, event| {
+            .on_shortcut(acc, move |app, _sc, event| {
                 if event.state != ShortcutState::Pressed {
                     return;
                 }
@@ -65,7 +66,7 @@ pub fn register_global_shortcuts(app: &AppHandle) {
                             }
                         }
                     }
-                    "log_water" => {
+                    "quick_water" | "log_water" => {
                         let _ = service.log_wellness("water");
                         emit_schedule_updated(app, &service.clock().today_date());
                     }
@@ -73,7 +74,18 @@ pub fn register_global_shortcuts(app: &AppHandle) {
                 }
             });
         if let Err(err) = res {
-            eprintln!("cadence: warning — failed to register shortcut {action_name}: {err}");
+            eprintln!(
+                "cadence: warning — failed to register shortcut {} ({acc}): {err}",
+                item.id
+            );
         }
+    }
+}
+
+/// Loads persisted (or default) global shortcuts and applies them on startup.
+pub fn register_global_shortcuts(app: &AppHandle) {
+    let service = app.state::<SharedService>().inner().clone();
+    if let Ok(shortcuts) = service.get_global_shortcuts() {
+        apply_global_shortcuts(app, &shortcuts);
     }
 }

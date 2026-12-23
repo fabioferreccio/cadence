@@ -21,12 +21,12 @@ use crate::application::dto::{
     wellness_snapshot_from_record, AccountAuthStatus, AccountDto, AccountProvider,
     AdjustTimecardInput, BackupImportResult, BootstrapState, CalendarSlotDto, ConnectIcsInput,
     ConnectOAuthInput, ConnectPatInput, CustomHolidayInput, DayOverviewDto, DeliveryResultDto,
-    DemandItemDto, DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft, LocalEventDraft,
-    MonitorRectDto, OvertimeLogDto, RebalanceResult, RsvpCalendarInput, RsvpCalendarResultDto,
-    RuntimeMetricsDto, SaveTimeOffInput, ScheduleBlockDto, SleepGapDetectedEvent, SyncStatusEvent,
-    TaskCorrelationDto, TaskItemDto, TaskTriageResultDto, TimeOffEntryDto, TimecardUpdatedEvent,
-    TimerSnapshotDto, TimerTickEvent, UpdateCheckResultDto, WellnessDailyLogDto, WidgetBoundsDto,
-    WorkdaySessionDto,
+    DemandItemDto, DemandReplyDraftsDto, DndStateDto, ExternalCalendarEventDraft,
+    GlobalShortcutItemDto, LocalEventDraft, MonitorRectDto, OvertimeLogDto, RebalanceResult,
+    RsvpCalendarInput, RsvpCalendarResultDto, RuntimeMetricsDto, SaveTimeOffInput,
+    ScheduleBlockDto, SleepGapDetectedEvent, SyncStatusEvent, TaskCorrelationDto, TaskItemDto,
+    TaskTriageResultDto, TimeOffEntryDto, TimecardUpdatedEvent, TimerSnapshotDto, TimerTickEvent,
+    UpdateCheckResultDto, WellnessDailyLogDto, WidgetBoundsDto, WorkdaySessionDto,
 };
 use crate::application::error::AppError;
 use crate::application::ports::{
@@ -64,6 +64,7 @@ use crate::infrastructure::db::{
 const PREF_ONBOARDING_COMPLETED: &str = "onboarding_completed";
 const PREF_MANUAL_DND: &str = "manual_dnd";
 const PREF_TRACKING_START_DATE: &str = "tracking_start_date";
+const PREF_GLOBAL_SHORTCUTS_JSON: &str = "global_shortcuts_json";
 const DND_CACHE_TTL_SECS: u64 = 15;
 
 struct RuntimeState {
@@ -549,6 +550,20 @@ impl CadenceAppService {
         session_dto.actual_work_min = live_worked;
         session_dto.balance_min = live_worked - session.target_work_min;
 
+        let tracking_start_date = self
+            .pref_repo
+            .get(PREF_TRACKING_START_DATE)?
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let first_recorded_date = self.timecard_repo.first_recorded_session_date()?;
+        let effective_start_date = tracking_start_date
+            .as_deref()
+            .or(first_recorded_date.as_deref())
+            .unwrap_or(workday_date.as_str());
+        let cumulative_balance_min = self
+            .timecard_repo
+            .cumulative_balance_since(effective_start_date)?;
+
         Ok(BootstrapState {
             workday_date,
             onboarding_completed,
@@ -572,6 +587,7 @@ impl CadenceAppService {
             today_holiday_name,
             local_ai_config,
             local_ai_health,
+            cumulative_balance_min,
         })
     }
 
