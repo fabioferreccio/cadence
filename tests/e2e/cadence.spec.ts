@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 async function completeFirstRunOnboarding(page: Page) {
-  const startInput = page.getByLabel('Workday Start');
+  const dialog = page.getByRole('dialog', { name: 'Welcome to Cadence' });
+  const startInput = dialog.getByLabel('Workday Start');
   await expect(startInput).toBeVisible();
   await startInput.fill('09:00');
-  await page.getByLabel('Workday End').fill('18:00');
-  await page.getByLabel('Lunch Anchor').fill('12:00');
-  await page.getByRole('button', { name: 'Start Healthy Workday' }).click();
+  await dialog.getByLabel('Workday End').fill('18:00');
+  await dialog.getByLabel('Lunch Anchor').fill('12:00');
+  await dialog.getByRole('button', { name: 'Start Healthy Workday' }).click();
   await expect(page.getByRole('dialog', { name: 'Welcome to Cadence' })).toBeHidden();
   await expect(page.getByRole('heading', { name: /Daily Timeline/i })).toBeVisible();
 }
@@ -34,10 +35,10 @@ test.describe('Cadence v0.1.0 E2E', () => {
     await page.goto('/');
     const onboardingDialog = page.getByRole('dialog', { name: 'Welcome to Cadence' });
     await expect(onboardingDialog).toBeVisible();
-    await page.getByLabel('Workday Start').fill('08:30');
-    await page.getByLabel('Workday End').fill('17:30');
-    await page.getByLabel('Lunch Anchor').fill('12:30');
-    await page.getByRole('button', { name: 'Start Healthy Workday' }).click();
+    await onboardingDialog.getByLabel('Workday Start').fill('08:30');
+    await onboardingDialog.getByLabel('Workday End').fill('17:30');
+    await onboardingDialog.getByLabel('Lunch Anchor').fill('12:30');
+    await onboardingDialog.getByRole('button', { name: 'Start Healthy Workday' }).click();
     await expect(onboardingDialog).toBeHidden();
     const timelineHeading = page.getByRole('heading', { name: /Daily Timeline/i });
     await expect(timelineHeading).toBeVisible();

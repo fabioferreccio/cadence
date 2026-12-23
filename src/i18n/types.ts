@@ -152,6 +152,9 @@ export interface Translations {
     hiddenMeetingsTitle: string;
     hiddenLocallyTag: string;
     localTag: string;
+    moveBlock: string;
+    removeBlock: string;
+    moveSave: string;
     blockTypes: Record<BlockType, string>;
     blockStatuses: Record<BlockStatus, string>;
   };

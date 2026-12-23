@@ -27,6 +27,8 @@ All 57 Tauri commands are exposed through the single frontend seam `src/api/cade
 
 ## Schedule, Calendars & Opt-In External Writes
 - `create_local_event` — Create a local-only schedule block.
+- `move_schedule_block` — Move a suggested or local schedule block to a new `HH:MM` start time (preserving duration).
+- `delete_schedule_block` — Remove a suggested or local schedule block from the timeline.
 - `create_external_event` — Create an event on a Google/Outlook calendar (`write_enabled` opt-in required).
 - `hide_calendar_slot` — Hide or unhide a synced calendar meeting locally.
 - `respond_to_calendar_event` — RSVP (`accepted` / `declined`) with optional organizer notification (`write_enabled` required).

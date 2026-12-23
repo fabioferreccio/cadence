@@ -799,3 +799,30 @@ export function useSaveGlobalShortcuts() {
     },
   });
 }
+
+export function useMoveScheduleBlock() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { blockId: string; newStartTime: string }) =>
+      client.moveScheduleBlock(input.blockId, input.newStartTime),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+    },
+  });
+}
+
+export function useDeleteScheduleBlock() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (blockId: string) => client.deleteScheduleBlock(blockId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+    },
+  });
+}

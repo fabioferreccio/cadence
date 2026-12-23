@@ -352,6 +352,57 @@ impl ScheduleBlockRepo {
         Ok(())
     }
 
+    pub fn get_by_id(&self, id: &str) -> Result<Option<ScheduleBlockRecord>, DbError> {
+        let conn = self.db.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT id, workday_date, title, block_type, task_id, calendar_slot_id,
+                        start_at, end_at, status, source
+                 FROM schedule_blocks
+                 WHERE id = ?1",
+                params![id],
+                |r| {
+                    Ok(ScheduleBlockRecord {
+                        id: r.get(0)?,
+                        workday_date: r.get(1)?,
+                        title: r.get(2)?,
+                        block_type: r.get(3)?,
+                        task_id: r.get(4)?,
+                        calendar_slot_id: r.get(5)?,
+                        start_at: r.get(6)?,
+                        end_at: r.get(7)?,
+                        status: r.get(8)?,
+                        source: r.get(9)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn update_window(
+        &self,
+        id: &str,
+        start_at: &str,
+        end_at: &str,
+        source: &str,
+    ) -> Result<usize, DbError> {
+        let conn = self.db.lock()?;
+        let affected = conn.execute(
+            "UPDATE schedule_blocks
+             SET start_at = ?1, end_at = ?2, source = ?3
+             WHERE id = ?4",
+            params![start_at, end_at, source, id],
+        )?;
+        Ok(affected)
+    }
+
+    pub fn delete_by_id(&self, id: &str) -> Result<usize, DbError> {
+        let conn = self.db.lock()?;
+        let affected = conn.execute("DELETE FROM schedule_blocks WHERE id = ?1", params![id])?;
+        Ok(affected)
+    }
+
     pub fn update_status(&self, id: &str, status: &str) -> Result<usize, DbError> {
         let conn = self.db.lock()?;
         let affected = conn.execute(

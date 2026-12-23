@@ -144,4 +144,42 @@ describe('DailyTimeline & Local Events', () => {
     expect(escapedText).toBeInTheDocument();
     expect(timeline.querySelector('img')).toBeNull();
   });
+
+  it('moves a suggested block to a new HH:MM and removes a suggested block inline', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const client = createInMemoryCadenceClient({ onboarding_completed: true });
+    render(<App client={client} />);
+    const moveBtn = await screen.findByTestId('move-block-btn-pomo-1');
+
+    // Act
+    await user.click(moveBtn);
+    const moveInput = await screen.findByTestId('move-block-input-pomo-1');
+    await user.clear(moveInput);
+    await user.type(moveInput, '10:30');
+    await user.click(screen.getByTestId('move-block-save-pomo-1'));
+    await waitFor(() => {
+      const row = screen.getByTestId('timeline-list').querySelector('[data-block-id="pomo-1"]');
+      if (!row || !row.textContent?.includes('10:30')) {
+        throw new Error('Waiting for block move to 10:30');
+      }
+    });
+    const movedRowText =
+      screen.getByTestId('timeline-list').querySelector('[data-block-id="pomo-1"]')?.textContent ??
+      '';
+    await user.click(screen.getByTestId('remove-block-btn-pomo-1'));
+    await waitFor(() => {
+      const row = screen.getByTestId('timeline-list').querySelector('[data-block-id="pomo-1"]');
+      if (row !== null) {
+        throw new Error('Waiting for block removal');
+      }
+    });
+    const removedRow = screen
+      .getByTestId('timeline-list')
+      .querySelector('[data-block-id="pomo-1"]');
+
+    // Assert
+    expect(movedRowText).toContain('10:30');
+    expect(removedRow).toBeNull();
+  });
 });

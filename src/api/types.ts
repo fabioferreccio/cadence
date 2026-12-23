@@ -603,6 +603,8 @@ export interface CadenceClient {
   logWellness(kind: 'water' | 'stretch'): Promise<WellnessDailyLog>;
   timerAction(action: TimerAction, snoozeMin?: number): Promise<TimerSnapshot>;
   createLocalEvent(draft: LocalEventDraft): Promise<ScheduleBlock[]>;
+  moveScheduleBlock(blockId: string, newStartTime: string): Promise<ScheduleBlock[]>;
+  deleteScheduleBlock(blockId: string): Promise<ScheduleBlock[]>;
   hideCalendarSlot(slotId: string, hidden: boolean): Promise<BootstrapState>;
   setManualDnd(enabled: boolean): Promise<DndState>;
   syncCalendars(): Promise<Account[]>;

@@ -5,11 +5,13 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Eye,
   EyeOff,
   Plus,
   RefreshCw,
   Sparkles,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -31,6 +33,7 @@ import {
   getCategoryTextVar,
   type TimelineFilter,
 } from '../components/blockMeta';
+import { Time24Input } from '../components/Time24Input';
 import {
   formatDateHeading,
   formatTimeFromIso,
@@ -67,6 +70,8 @@ export interface DailyTimelineProps {
   onHideSlot: (slotId: string, hidden: boolean) => void;
   onRsvpSlot: (input: RsvpCalendarInput) => void;
   onTimerAction: (action: TimerAction, snoozeMin?: number) => void;
+  onMoveBlock?: (blockId: string, newStartTime: string) => void;
+  onDeleteBlock?: (blockId: string) => void;
   onSelectDate?: (date: string) => void;
   onOpenWorkdayMap?: () => void;
 }
@@ -83,6 +88,12 @@ function shiftDateIso(dateIso: string, deltaDays: number): string {
 function currentHhMm(): string {
   const now = new Date();
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+function extractHhMm(iso: string): string {
+  const match = /T(\d{2}:\d{2})/.exec(iso);
+  if (match?.[1]) return match[1];
+  return '09:00';
 }
 
 export function DailyTimeline({
@@ -108,10 +119,14 @@ export function DailyTimeline({
   onHideSlot,
   onRsvpSlot,
   onTimerAction,
+  onMoveBlock,
+  onDeleteBlock,
   onSelectDate,
   onOpenWorkdayMap,
 }: DailyTimelineProps) {
   const [filter, setFilter] = useState<TimelineFilter>('all');
+  const [movingBlockId, setMovingBlockId] = useState<string | null>(null);
+  const [moveStartTime, setMoveStartTime] = useState<string>('');
   const isToday = !todayDate || workdayDate === todayDate;
   const slotById = new Map(calendarSlots.map((slot) => [slot.id, slot]));
   const accountById = new Map(accounts.map((acc) => [acc.id, acc]));
@@ -489,6 +504,87 @@ export function DailyTimeline({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {block.block_type !== 'meeting' ? (
+                    <>
+                      {onMoveBlock ? (
+                        movingBlockId === block.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <Time24Input
+                              value={moveStartTime}
+                              onChange={setMoveStartTime}
+                              aria-label={`${t.timeline.moveBlock} ${localizeBlockTitle(block.title, locale)}`}
+                              data-testid={`move-block-input-${block.id}`}
+                              className="w-16 rounded-lg border px-2 py-1 text-[11px] tabular-nums"
+                              style={{
+                                backgroundColor: 'var(--bg)',
+                                borderColor: 'var(--border-strong)',
+                                color: 'var(--text)',
+                              }}
+                            />
+                            <button
+                              type="button"
+                              data-testid={`move-block-save-${block.id}`}
+                              onClick={() => {
+                                if (/^\d{2}:\d{2}$/.test(moveStartTime)) {
+                                  onMoveBlock(block.id, moveStartTime);
+                                  setMovingBlockId(null);
+                                }
+                              }}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold"
+                              style={{
+                                backgroundColor: 'var(--focus-soft)',
+                                borderColor: 'var(--focus-border)',
+                                color: 'var(--focus-text)',
+                              }}
+                            >
+                              {t.timeline.moveSave}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`move-block-btn-${block.id}`}
+                            onClick={() => {
+                              setMovingBlockId(block.id);
+                              setMoveStartTime(extractHhMm(block.start_at));
+                            }}
+                            aria-label={`${t.timeline.moveBlock} ${localizeBlockTitle(block.title, locale)}`}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium"
+                            style={{
+                              backgroundColor: 'var(--surface-2)',
+                              borderColor: 'var(--border)',
+                              color: 'var(--muted)',
+                            }}
+                          >
+                            <Clock size={12} aria-hidden="true" />
+                            {t.timeline.moveBlock}
+                          </button>
+                        )
+                      ) : null}
+                      {onDeleteBlock ? (
+                        <button
+                          type="button"
+                          data-testid={`remove-block-btn-${block.id}`}
+                          onClick={() => {
+                            if (movingBlockId === block.id) {
+                              setMovingBlockId(null);
+                            }
+                            onDeleteBlock(block.id);
+                          }}
+                          aria-label={`${t.timeline.removeBlock} ${localizeBlockTitle(block.title, locale)}`}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--surface-2)',
+                            borderColor: 'var(--border)',
+                            color: 'var(--danger-text)',
+                          }}
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                          {t.timeline.removeBlock}
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null}
                   {calendarSlotId ? (
                     <>
                       <button

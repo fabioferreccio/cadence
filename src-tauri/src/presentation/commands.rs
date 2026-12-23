@@ -208,6 +208,41 @@ pub fn create_local_event(
 }
 
 #[tauri::command]
+pub fn move_schedule_block(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    block_id: String,
+    new_start_time: String,
+) -> Result<Vec<ScheduleBlockDto>, CommandError> {
+    let blocks = service
+        .move_schedule_block(&block_id, &new_start_time)
+        .map_err(CommandError::from)?;
+    let workday_date = blocks
+        .first()
+        .map(|b| b.workday_date.clone())
+        .unwrap_or_else(|| service.clock().today_date());
+    emit_schedule_updated(&app, &workday_date);
+    Ok(blocks)
+}
+
+#[tauri::command]
+pub fn delete_schedule_block(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    block_id: String,
+) -> Result<Vec<ScheduleBlockDto>, CommandError> {
+    let blocks = service
+        .delete_schedule_block(&block_id)
+        .map_err(CommandError::from)?;
+    let workday_date = blocks
+        .first()
+        .map(|b| b.workday_date.clone())
+        .unwrap_or_else(|| service.clock().today_date());
+    emit_schedule_updated(&app, &workday_date);
+    Ok(blocks)
+}
+
+#[tauri::command]
 pub fn hide_calendar_slot(
     app: AppHandle,
     service: State<'_, SharedService>,

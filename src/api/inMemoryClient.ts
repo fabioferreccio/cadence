@@ -879,6 +879,33 @@ export function createInMemoryCadenceClient(
       emit('cadence://timer-tick', { ...state.timer });
       return structuredClone(state.timer);
     },
+    async moveScheduleBlock(blockId, newStartTime) {
+      const idx = state.blocks.findIndex((b) => b.id === blockId);
+      if (idx >= 0) {
+        const blk = state.blocks[idx]!;
+        const oldStart = parseHhMm(blk.start_at.slice(11, 16));
+        const oldEnd = parseHhMm(blk.end_at.slice(11, 16));
+        const dur = Math.max(5, oldEnd - oldStart);
+        const nextStart = parseHhMm(newStartTime);
+        state.blocks[idx] = {
+          ...blk,
+          start_at: utcIsoForTime(blk.workday_date, nextStart),
+          end_at: utcIsoForTime(blk.workday_date, nextStart + dur),
+          source: 'manual',
+        };
+        state.blocks.sort((a, b) => a.start_at.localeCompare(b.start_at));
+        emit('cadence://schedule-updated', { workday_date: blk.workday_date });
+      }
+      return structuredClone(state.blocks);
+    },
+    async deleteScheduleBlock(blockId) {
+      const target = state.blocks.find((b) => b.id === blockId);
+      state.blocks = state.blocks.filter((b) => b.id !== blockId);
+      if (target) {
+        emit('cadence://schedule-updated', { workday_date: target.workday_date });
+      }
+      return structuredClone(state.blocks);
+    },
     async createLocalEvent(draft) {
       const startMin = parseHhMm(draft.start_time);
       const endMin = startMin + Math.max(5, draft.duration_min);

@@ -39,6 +39,68 @@ impl CadenceAppService {
         Ok(blocks.iter().map(ScheduleBlockDto::from).collect())
     }
 
+    pub fn move_schedule_block(
+        &self,
+        block_id: &str,
+        new_start_time: &str,
+    ) -> Result<Vec<ScheduleBlockDto>, AppError> {
+        let block = self
+            .block_repo
+            .get_by_id(block_id)?
+            .ok_or_else(|| AppError::NotFound(format!("schedule block '{block_id}'")))?;
+
+        if block.block_type == "meeting" && block.calendar_slot_id.is_some() {
+            return Err(AppError::Validation(
+                "external calendar meetings cannot be moved locally".to_string(),
+            ));
+        }
+
+        let start_min = parse_hh_mm("new_start_time", new_start_time)?;
+        let old_start = parse_utc_iso(&block.start_at).ok_or_else(|| {
+            AppError::Validation(format!("invalid block start_at: {}", block.start_at))
+        })?;
+        let old_end = parse_utc_iso(&block.end_at).ok_or_else(|| {
+            AppError::Validation(format!("invalid block end_at: {}", block.end_at))
+        })?;
+        let dur_min = (old_end - old_start).num_minutes().max(5);
+
+        let date = NaiveDate::parse_from_str(&block.workday_date, "%Y-%m-%d").map_err(|_| {
+            AppError::Validation(format!("invalid workday_date: {}", block.workday_date))
+        })?;
+        let midnight = Utc.from_utc_datetime(&date.and_time(NaiveTime::MIN));
+        let new_start_at = midnight + Duration::minutes(start_min);
+        let new_end_at = new_start_at + Duration::minutes(dur_min);
+
+        self.block_repo.update_window(
+            block_id,
+            &fmt_utc_iso(new_start_at),
+            &fmt_utc_iso(new_end_at),
+            "manual",
+        )?;
+
+        let blocks = self.list_blocks_for_date(&block.workday_date)?;
+        Ok(blocks.iter().map(ScheduleBlockDto::from).collect())
+    }
+
+    pub fn delete_schedule_block(&self, block_id: &str) -> Result<Vec<ScheduleBlockDto>, AppError> {
+        let block = self
+            .block_repo
+            .get_by_id(block_id)?
+            .ok_or_else(|| AppError::NotFound(format!("schedule block '{block_id}'")))?;
+
+        if block.block_type == "meeting" && block.calendar_slot_id.is_some() {
+            return Err(AppError::Validation(
+                "external calendar meetings cannot be deleted locally; hide the calendar slot instead"
+                    .to_string(),
+            ));
+        }
+
+        self.block_repo.delete_by_id(block_id)?;
+
+        let blocks = self.list_blocks_for_date(&block.workday_date)?;
+        Ok(blocks.iter().map(ScheduleBlockDto::from).collect())
+    }
+
     pub fn hide_calendar_slot(
         &self,
         slot_id: &str,

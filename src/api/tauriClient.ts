@@ -54,6 +54,9 @@ export function createTauriCadenceClient(): CadenceClient {
     timerAction: (action, snoozeMin) =>
       invoke<TimerSnapshot>('timer_action', { action, snoozeMin }),
     createLocalEvent: (draft) => invoke<ScheduleBlock[]>('create_local_event', { draft }),
+    moveScheduleBlock: (blockId, newStartTime) =>
+      invoke<ScheduleBlock[]>('move_schedule_block', { blockId, newStartTime }),
+    deleteScheduleBlock: (blockId) => invoke<ScheduleBlock[]>('delete_schedule_block', { blockId }),
     hideCalendarSlot: (slotId, hidden) =>
       invoke<BootstrapState>('hide_calendar_slot', { slotId, hidden }),
     setManualDnd: (enabled) => invoke<DndState>('set_manual_dnd', { enabled }),

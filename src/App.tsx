@@ -37,9 +37,11 @@ import {
   useCreateExternalEvent,
   useCreateLocalEvent,
   useDayOverview,
+  useDeleteScheduleBlock,
   useDisconnectAccount,
   useHideCalendarSlot,
   useLogWellness,
+  useMoveScheduleBlock,
   usePunchTimecard,
   useRebalanceDay,
   useResolveSleepGap,
@@ -96,6 +98,8 @@ function CadenceShell() {
   const timerAction = useTimerAction();
   const createLocalEvent = useCreateLocalEvent();
   const createExternalEvent = useCreateExternalEvent();
+  const moveScheduleBlock = useMoveScheduleBlock();
+  const deleteScheduleBlock = useDeleteScheduleBlock();
   const hideCalendarSlot = useHideCalendarSlot();
   const respondToCalendarEvent = useRespondToCalendarEvent();
   const setManualDnd = useSetManualDnd();
@@ -405,6 +409,10 @@ function CadenceShell() {
             onHideSlot={(slotId, hidden) => hideCalendarSlot.mutate({ slotId, hidden })}
             onRsvpSlot={(input) => respondToCalendarEvent.mutate(input)}
             onTimerAction={(action, snoozeMin) => timerAction.mutate({ action, snoozeMin })}
+            onMoveBlock={(blockId, newStartTime) =>
+              moveScheduleBlock.mutate({ blockId, newStartTime })
+            }
+            onDeleteBlock={(blockId) => deleteScheduleBlock.mutate(blockId)}
             onSelectDate={handleSelectDate}
             onOpenWorkdayMap={() => setWorkdayMapOpen(true)}
           />

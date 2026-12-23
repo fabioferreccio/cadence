@@ -10,7 +10,8 @@ This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0
 
 ### Features
 - **Half-Day Off (`half_day_off`)**: Added SQLite Migration `007_v061_half_day_off.sql` and a new `Half Day Off (50% target)` time-off option (e.g., Christmas Eve / New Year's Eve) that sets daily target to 50% while keeping Pomodoro and hydration alerts active during the half shift.
-- **Revoke Overtime & Burnout Cap Explainer (`revoke_overtime`)**: Added a plain-language explanation of overtime authorization in `WindDownModal` and a `Remove` button on every logged overtime entry (`60/60` IPC commands).
+- **Revoke Overtime & Burnout Cap Explainer (`revoke_overtime`)**: Added a plain-language explanation of overtime authorization in `WindDownModal` and a `Remove` button on every logged overtime entry.
+- **Inline Move & Remove for Suggested Blocks (`move_schedule_block`, `delete_schedule_block`)**: Added inline `Move` (24h `HH:MM` input preserving duration) and `Remove` actions directly on every non-meeting block row in `DailyTimeline` (`62/62` IPC commands).
 
 ### Fixes
 - Fixed horizontal overflow in `SettingsModal` custom holiday form (`grid-cols-2`), added sleek theme-aware custom scrollbars in `src/styles/index.css`, and removed duplicate holiday country input from `Desktop & Shortcuts`.

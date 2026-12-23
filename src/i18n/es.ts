@@ -150,6 +150,9 @@ export const es: Translations = {
     hiddenMeetingsTitle: 'Reuniones ocultas localmente',
     hiddenLocallyTag: 'Oculta localmente',
     localTag: 'Local',
+    moveBlock: 'Mover',
+    removeBlock: 'Eliminar',
+    moveSave: 'Guardar',
     blockTypes: {
       pomodoro: 'Enfoque',
       short_break: 'Pausa Corta',
