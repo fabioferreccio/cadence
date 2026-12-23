@@ -295,7 +295,7 @@ function CadenceShell() {
   };
 
   const handleRebalance = () => {
-    rebalanceDay.mutate(state.workday_date, {
+    rebalanceDay.mutate(selectedDate ?? state.workday_date, {
       onSuccess: (result) => {
         setRebalanceNotice({
           source: result.source,

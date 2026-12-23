@@ -91,7 +91,7 @@ describe('v0.6.0 UX: TimecardCard & Sidebar Settings', () => {
     expect(onSave.mock.calls[0]?.[0].workdays_csv).toBe('1,2,3,4,5,6');
   });
 
-  it('switches holiday country immediately from the Holidays tab selector', () => {
+  it('switches holiday country immediately from the Holidays tab selector', async () => {
     // Arrange
     const client = createInMemoryCadenceClient();
     const t = en;
@@ -118,10 +118,15 @@ describe('v0.6.0 UX: TimecardCard & Sidebar Settings', () => {
     fireEvent.change(screen.getByTestId('holidays-country-select'), {
       target: { value: 'BR' },
     });
+    await waitFor(() => {
+      if (client.getState().settings.country_code !== 'BR') {
+        throw new Error('waiting for country_code update');
+      }
+    });
 
     // Assert
-    expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onSave.mock.calls[0]?.[0].country_code).toBe('BR');
+    expect(client.getState().settings.country_code).toBe('BR');
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it('renders and saves Global Shortcuts in the Desktop tab', async () => {

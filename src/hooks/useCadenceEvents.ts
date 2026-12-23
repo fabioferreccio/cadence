@@ -9,8 +9,10 @@ import { useCadenceClient } from './CadenceClientContext';
 import {
   CADENCE_BOOTSTRAP_KEY,
   CADENCE_DAILY_REPORT_KEY,
+  CADENCE_DAY_OVERVIEW_KEY,
   CADENCE_HOLIDAYS_KEY,
   CADENCE_MONTHLY_REPORT_KEY,
+  CADENCE_WORKDAY_MAP_KEY,
 } from './useCadenceData';
 
 export interface CadenceEventState {
@@ -64,6 +66,8 @@ export function useCadenceEvents(
     void register(
       client.onEvent('cadence://schedule-updated', () => {
         void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+        void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+        void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
         void queryClient.invalidateQueries({ queryKey: CADENCE_HOLIDAYS_KEY });
         void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
         void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
@@ -73,6 +77,8 @@ export function useCadenceEvents(
     void register(
       client.onEvent('cadence://timecard-updated', () => {
         void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+        void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+        void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
         void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
         void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
       }),

@@ -41,6 +41,7 @@ import {
   useHolidays,
   useImportBackup,
   useSaveGlobalShortcuts,
+  useSaveSettings,
   useSaveTimeOff,
   useSyncHolidays,
   useTimeOffList,
@@ -329,6 +330,7 @@ export function SettingsModal({
   const exportBackupMutation = useExportBackup();
   const importBackupMutation = useImportBackup();
   const saveGlobalShortcutsMutation = useSaveGlobalShortcuts();
+  const quickSaveSettingsMutation = useSaveSettings();
 
   const wasOpenRef = useRef(false);
 
@@ -421,7 +423,7 @@ export function SettingsModal({
 
   const handleCountryQuickChange = (nextCountry: string) => {
     update('country_code', nextCountry);
-    onSave({ ...settings, country_code: nextCountry });
+    quickSaveSettingsMutation.mutate({ ...settings, country_code: nextCountry });
   };
 
   const handleSaveShortcuts = async () => {

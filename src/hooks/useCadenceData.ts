@@ -141,10 +141,12 @@ export function useCreateLocalEvent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (draft: LocalEventDraft) => client.createLocalEvent(draft),
-    onSuccess: (blocks) => {
+    onSuccess: (blocks, draft) => {
       queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, (prev) =>
-        prev ? { ...prev, blocks } : prev,
+        prev && prev.workday_date === draft.workday_date ? { ...prev, blocks } : prev,
       );
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
     },
   });
@@ -158,6 +160,7 @@ export function useHideCalendarSlot() {
       client.hideCalendarSlot(input.slotId, input.hidden),
     onSuccess: (next) => {
       queryClient.setQueryData<BootstrapState>(CADENCE_BOOTSTRAP_KEY, next);
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
     },
   });
 }
@@ -644,6 +647,8 @@ export function useCreateExternalEvent() {
     mutationFn: (draft: ExternalCalendarEventDraft) => client.createExternalEvent(draft),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
     },
   });
@@ -656,6 +661,7 @@ export function useRespondToCalendarEvent() {
     mutationFn: (input: RsvpCalendarInput) => client.respondToCalendarEvent(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAY_OVERVIEW_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
     },
   });
