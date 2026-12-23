@@ -1252,11 +1252,11 @@ export function SettingsModal({
                   <div
                     role="group"
                     aria-label={t.settings.holidays.addTitle}
-                    className="flex flex-col gap-2 rounded-xl border p-3"
+                    className="flex flex-col gap-2.5 rounded-xl border p-3"
                     style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
                   >
                     <span className="text-[11px] font-semibold">{t.settings.holidays.addTitle}</span>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[140px_1fr_130px_auto] sm:items-end">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div className="flex flex-col gap-1">
                         <label
                           htmlFor="hol-date"
@@ -1271,24 +1271,6 @@ export function SettingsModal({
                           value={holidayDate}
                           onChange={(e) => setHolidayDate(e.target.value)}
                           className="rounded-lg border px-2 py-1.5 text-xs tabular-nums"
-                          style={inputStyle}
-                        />
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <label
-                          htmlFor="hol-name"
-                          className="text-[10px] font-semibold"
-                          style={{ color: 'var(--muted)' }}
-                        >
-                          {t.settings.holidays.nameLabel}
-                        </label>
-                        <input
-                          id="hol-name"
-                          type="text"
-                          placeholder={t.settings.holidays.namePlaceholder}
-                          value={holidayName}
-                          onChange={(e) => setHolidayName(e.target.value)}
-                          className="rounded-lg border px-2.5 py-1.5 text-xs"
                           style={inputStyle}
                         />
                       </div>
@@ -1312,20 +1294,40 @@ export function SettingsModal({
                           <option value="custom">{t.settings.holidays.scopes.custom}</option>
                         </select>
                       </div>
-                      <button
-                        type="button"
-                        disabled={addHolidayMutation.isPending}
-                        onClick={() => void handleAddHoliday()}
-                        className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
-                        style={{
-                          backgroundColor: 'var(--emerald-soft)',
-                          borderColor: 'var(--emerald-border)',
-                          color: 'var(--emerald-text)',
-                        }}
-                      >
-                        <CalendarPlus size={13} aria-hidden="true" />
-                        {t.settings.holidays.addBtn}
-                      </button>
+                      <div className="flex flex-col gap-1 sm:col-span-2">
+                        <label
+                          htmlFor="hol-name"
+                          className="text-[10px] font-semibold"
+                          style={{ color: 'var(--muted)' }}
+                        >
+                          {t.settings.holidays.nameLabel}
+                        </label>
+                        <input
+                          id="hol-name"
+                          type="text"
+                          placeholder={t.settings.holidays.namePlaceholder}
+                          value={holidayName}
+                          onChange={(e) => setHolidayName(e.target.value)}
+                          className="rounded-lg border px-2.5 py-1.5 text-xs"
+                          style={inputStyle}
+                        />
+                      </div>
+                      <div className="flex justify-end sm:col-span-2">
+                        <button
+                          type="button"
+                          disabled={addHolidayMutation.isPending}
+                          onClick={() => void handleAddHoliday()}
+                          className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                          style={{
+                            backgroundColor: 'var(--emerald-soft)',
+                            borderColor: 'var(--emerald-border)',
+                            color: 'var(--emerald-text)',
+                          }}
+                        >
+                          <CalendarPlus size={13} aria-hidden="true" />
+                          {t.settings.holidays.addBtn}
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1546,39 +1548,21 @@ export function SettingsModal({
                     </div>
 
                     <div className="flex flex-col gap-1">
-                      <label htmlFor="set-country" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
-                        {t.settings.countryCode}
+                      <label htmlFor="set-theme" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                        {t.settings.theme}
                       </label>
-                      <input
-                        id="set-country"
-                        type="text"
-                        maxLength={2}
-                        value={draft.country_code}
-                        onChange={(e) => update('country_code', e.target.value.toUpperCase())}
-                        className="rounded-lg border px-2.5 py-1.5 text-xs uppercase"
+                      <select
+                        id="set-theme"
+                        value={draft.theme}
+                        onChange={(e) => update('theme', e.target.value as ThemeMode)}
+                        className="rounded-lg border px-2.5 py-1.5 text-xs"
                         style={inputStyle}
-                      />
+                      >
+                        <option value="system">{t.settings.themeOptions.system}</option>
+                        <option value="dark">{t.settings.themeOptions.dark}</option>
+                        <option value="light">{t.settings.themeOptions.light}</option>
+                      </select>
                     </div>
-                  </div>
-                  <p className="-mt-1 text-[10px]" style={{ color: 'var(--muted)' }}>
-                    {t.settings.countryHint}
-                  </p>
-
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor="set-theme" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
-                      {t.settings.theme}
-                    </label>
-                    <select
-                      id="set-theme"
-                      value={draft.theme}
-                      onChange={(e) => update('theme', e.target.value as ThemeMode)}
-                      className="rounded-lg border px-2.5 py-1.5 text-xs"
-                      style={inputStyle}
-                    >
-                      <option value="system">{t.settings.themeOptions.system}</option>
-                      <option value="dark">{t.settings.themeOptions.dark}</option>
-                      <option value="light">{t.settings.themeOptions.light}</option>
-                    </select>
                   </div>
 
                   <SwitchRow

@@ -173,10 +173,10 @@ test.describe('Cadence v0.1.0 E2E', () => {
     // Act — decouple locale (pt-BR) and country_code (US) in Settings
     await page.getByRole('button', { name: 'Settings' }).click();
     const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
+    await settingsDialog.getByRole('tab', { name: 'Holidays' }).click();
+    await settingsDialog.getByTestId('holidays-country-select').selectOption('US');
     await settingsDialog.getByRole('tab', { name: 'Desktop & Shortcuts' }).click();
     await settingsDialog.getByLabel('Interface language (locale)').selectOption('pt-BR');
-    const countryInput = settingsDialog.getByLabel('Holiday country code');
-    await countryInput.fill('US');
     await settingsDialog.getByRole('button', { name: 'Save Preferences' }).click();
     await expect(settingsDialog).toBeHidden();
 
@@ -188,7 +188,8 @@ test.describe('Cadence v0.1.0 E2E', () => {
     const ptDialog = page.getByRole('dialog', { name: 'Preferências' });
     await ptDialog.getByRole('tab', { name: 'Desktop e Atalhos' }).click();
     const persistedLocale = await ptDialog.getByLabel('Idioma da interface (locale)').inputValue();
-    const persistedCountry = await ptDialog.getByLabel('País dos feriados').inputValue();
+    await ptDialog.getByRole('tab', { name: 'Feriados' }).click();
+    const persistedCountry = await ptDialog.getByTestId('holidays-country-select').inputValue();
 
     // Assert
     expect(darkThemeAttr).toBe('dark');
