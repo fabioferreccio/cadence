@@ -10,7 +10,7 @@ impl CadenceAppService {
             .iter()
             .map(|l| l.minutes_logged)
             .sum();
-        let session = self
+        let mut session = self
             .timecard_repo
             .get_session(workday_date)?
             .map(|rec| session_from_record(rec, &settings, overtime_sum));
@@ -27,13 +27,20 @@ impl CadenceAppService {
             .map(holiday_from_record)
             .collect();
         if let Some(time_off) = self.time_off_repo.find_for_date(workday_date)? {
-            holidays.push(Holiday {
-                date: workday_date.to_string(),
-                country_code: cc,
-                scope: HolidayScope::Custom,
-                name: time_off.label,
-                source: HolidaySource::Manual,
-            });
+            if time_off.kind == "half_day_off" {
+                if let Some(ref mut s) = session {
+                    s.target_work_min = settings.target_work_min() / 2;
+                    s.balance_min = s.actual_work_min - s.target_work_min;
+                }
+            } else {
+                holidays.push(Holiday {
+                    date: workday_date.to_string(),
+                    country_code: cc,
+                    scope: HolidayScope::Custom,
+                    name: time_off.label,
+                    source: HolidaySource::Manual,
+                });
+            }
         }
 
         Ok(build_daily_report(
@@ -57,7 +64,7 @@ impl CadenceAppService {
             *overtime_by_date.entry(log.workday_date).or_insert(0) += log.minutes_logged;
         }
 
-        let sessions: Vec<WorkdaySession> = self
+        let mut sessions: Vec<WorkdaySession> = self
             .timecard_repo
             .list_sessions_for_month(year_month)?
             .into_iter()
@@ -83,6 +90,7 @@ impl CadenceAppService {
             .into_iter()
             .map(holiday_from_record)
             .collect();
+        let mut half_day_dates: HashSet<String> = HashSet::new();
         for entry in self.time_off_repo.list_all()? {
             if let (Ok(mut d), Ok(end)) = (
                 NaiveDate::parse_from_str(&entry.start_date, "%Y-%m-%d"),
@@ -91,18 +99,31 @@ impl CadenceAppService {
                 while d <= end {
                     let iso = d.format("%Y-%m-%d").to_string();
                     if iso.starts_with(year_month) {
-                        holidays.push(Holiday {
-                            date: iso,
-                            country_code: cc.clone(),
-                            scope: HolidayScope::Custom,
-                            name: entry.label.clone(),
-                            source: HolidaySource::Manual,
-                        });
+                        if entry.kind == "half_day_off" {
+                            half_day_dates.insert(iso);
+                        } else {
+                            holidays.push(Holiday {
+                                date: iso,
+                                country_code: cc.clone(),
+                                scope: HolidayScope::Custom,
+                                name: entry.label.clone(),
+                                source: HolidaySource::Manual,
+                            });
+                        }
                     }
                     match d.succ_opt() {
                         Some(next) => d = next,
                         None => break,
                     }
+                }
+            }
+        }
+        if !half_day_dates.is_empty() {
+            let half_target = settings.target_work_min() / 2;
+            for s in &mut sessions {
+                if half_day_dates.contains(&s.workday_date) {
+                    s.target_work_min = half_target;
+                    s.balance_min = s.actual_work_min - half_target;
                 }
             }
         }

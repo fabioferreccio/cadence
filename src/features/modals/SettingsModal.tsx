@@ -517,27 +517,34 @@ export function SettingsModal({
 
   const handleTimeOffKindChange = (nextKind: TimeOffKind) => {
     setTimeOffKind(nextKind);
-    if (nextKind === 'day_off') {
+    if (nextKind === 'day_off' || nextKind === 'half_day_off') {
       setTimeOffEnd(timeOffStart);
     }
   };
 
   const handleTimeOffStartChange = (nextStart: string) => {
     setTimeOffStart(nextStart);
-    if (timeOffKind === 'day_off' || timeOffEnd < nextStart) {
+    if (timeOffKind === 'day_off' || timeOffKind === 'half_day_off' || timeOffEnd < nextStart) {
       setTimeOffEnd(nextStart);
     }
   };
 
   const handleAddTimeOff = async () => {
     setTimeOffFeedback(null);
-    const effectiveEnd = timeOffKind === 'day_off' ? timeOffStart : timeOffEnd;
+    const isSingleDay = timeOffKind === 'day_off' || timeOffKind === 'half_day_off';
+    const effectiveEnd = isSingleDay ? timeOffStart : timeOffEnd;
+    const defaultLabel =
+      timeOffKind === 'vacation'
+        ? t.timeOff.vacation
+        : timeOffKind === 'half_day_off'
+          ? t.timeOff.halfDayOff
+          : t.timeOff.dayOff;
     try {
       await saveTimeOffMutation.mutateAsync({
         kind: timeOffKind,
         start_date: timeOffStart,
         end_date: effectiveEnd,
-        label: timeOffLabel.trim() || (timeOffKind === 'vacation' ? t.timeOff.vacation : t.timeOff.dayOff),
+        label: timeOffLabel.trim() || defaultLabel,
       });
       setTimeOffLabel('');
       setTimeOffFeedback({ kind: 'ok', message: t.timeOff.addedMsg });
@@ -1388,6 +1395,7 @@ export function SettingsModal({
                         >
                           <option value="vacation">{t.timeOff.vacation}</option>
                           <option value="day_off">{t.timeOff.dayOff}</option>
+                          <option value="half_day_off">{t.timeOff.halfDayOff}</option>
                         </select>
                       </div>
 
@@ -1440,8 +1448,12 @@ export function SettingsModal({
                           id="timeoff-end"
                           type="date"
                           min={timeOffStart}
-                          disabled={timeOffKind === 'day_off'}
-                          value={timeOffKind === 'day_off' ? timeOffStart : timeOffEnd}
+                          disabled={timeOffKind === 'day_off' || timeOffKind === 'half_day_off'}
+                          value={
+                            timeOffKind === 'day_off' || timeOffKind === 'half_day_off'
+                              ? timeOffStart
+                              : timeOffEnd
+                          }
                           onChange={(e) => setTimeOffEnd(e.target.value)}
                           className="rounded-lg border px-2 py-1.5 text-xs tabular-nums disabled:opacity-60"
                           style={inputStyle}
@@ -1489,14 +1501,22 @@ export function SettingsModal({
                                   backgroundColor:
                                     entry.kind === 'vacation'
                                       ? 'var(--emerald-soft)'
-                                      : 'var(--focus-soft)',
+                                      : entry.kind === 'half_day_off'
+                                        ? 'var(--amber-soft)'
+                                        : 'var(--focus-soft)',
                                   color:
                                     entry.kind === 'vacation'
                                       ? 'var(--emerald-text)'
-                                      : 'var(--focus-text)',
+                                      : entry.kind === 'half_day_off'
+                                        ? 'var(--amber-text)'
+                                        : 'var(--focus-text)',
                                 }}
                               >
-                                {entry.kind === 'vacation' ? t.timeOff.vacation : t.timeOff.dayOff}
+                                {entry.kind === 'vacation'
+                                  ? t.timeOff.vacation
+                                  : entry.kind === 'half_day_off'
+                                    ? t.timeOff.halfDayOff
+                                    : t.timeOff.dayOff}
                               </span>
                               <span className="font-semibold tabular-nums">
                                 {entry.start_date === entry.end_date

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import type { OvertimeLog, WellnessDailyLog, WorkdaySession } from '../../api/cadenceClient';
 import { formatMinutesHm, formatSignedMinutes, type Translations } from '../../hooks/useI18n';
 
@@ -12,6 +12,7 @@ export interface WindDownModalProps {
   isPending: boolean;
   t: Translations;
   onAuthorizeOvertime: (minutes: number, reason: string | null) => void;
+  onRevokeOvertime?: (id: string) => void;
   onClose: () => void;
 }
 
@@ -29,6 +30,7 @@ export function WindDownModal({
   isPending,
   t,
   onAuthorizeOvertime,
+  onRevokeOvertime,
   onClose,
 }: WindDownModalProps) {
   const [minutesRaw, setMinutesRaw] = useState('30');
@@ -155,7 +157,26 @@ export function WindDownModal({
                     style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
                   >
                     <span className="truncate">{log.reason ?? '—'}</span>
-                    <span className="shrink-0 font-semibold tabular-nums">+{log.minutes_logged}m</span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="font-semibold tabular-nums">+{log.minutes_logged}m</span>
+                      {onRevokeOvertime ? (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          aria-label={`${t.windDown.revokeOvertime} ${log.reason ?? `+${log.minutes_logged}m`}`}
+                          onClick={() => onRevokeOvertime(log.id)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium disabled:opacity-50"
+                          style={{
+                            backgroundColor: 'var(--danger-soft)',
+                            borderColor: 'var(--danger-border)',
+                            color: 'var(--danger-text)',
+                          }}
+                        >
+                          <Trash2 size={11} aria-hidden="true" />
+                          {t.windDown.revokeOvertime}
+                        </button>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -168,6 +189,9 @@ export function WindDownModal({
             style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
           >
             <h3 className="text-xs font-semibold">{t.windDown.authorizeTitle}</h3>
+            <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+              {t.windDown.overtimeExplainer}
+            </p>
             <div className="grid grid-cols-[100px_1fr] gap-2">
               <div className="flex flex-col gap-1">
                 <label htmlFor="ot-minutes" className="text-[10px] font-semibold" style={{ color: 'var(--muted)' }}>

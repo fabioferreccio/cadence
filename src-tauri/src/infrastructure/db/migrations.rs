@@ -42,6 +42,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "006_v050_living_workday",
         sql: include_str!("../../../migrations/006_v050_living_workday.sql"),
     },
+    Migration {
+        version: 7,
+        name: "007_v061_half_day_off",
+        sql: include_str!("../../../migrations/007_v061_half_day_off.sql"),
+    },
 ];
 
 pub fn ensure_schema_migrations_table(conn: &Connection) -> Result<(), DbError> {

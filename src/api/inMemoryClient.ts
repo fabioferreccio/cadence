@@ -371,7 +371,7 @@ export function createInMemoryCadenceClient(
     metrics: overrides.metrics ?? {
       startup_ms: 42,
       idle_ram_mb: null,
-      app_version: '0.6.0',
+      app_version: '0.6.1',
       release_channel: 'official',
     },
     is_holiday_today: overrides.is_holiday_today ?? false,
@@ -805,6 +805,21 @@ export function createInMemoryCadenceClient(
         minutes_logged: minutes,
         reason,
       });
+      emit('cadence://timecard-updated', {
+        workday_date: state.workday_date,
+        balance_min: state.session.balance_min,
+        lunch_delta_min: state.session.lunch_delta_min,
+      });
+      return structuredClone(state.session);
+    },
+    async revokeOvertime(id) {
+      const removed = state.overtime_logs.find((log) => log.id === id);
+      state.overtime_logs = state.overtime_logs.filter((log) => log.id !== id);
+      if (removed) {
+        const nextTotal = Math.max(0, state.session.overtime_authorized_min - removed.minutes_logged);
+        state.session.overtime_authorized_min = nextTotal;
+        state.session.overtime_exceeds_cap = nextTotal > state.settings.max_overtime_min;
+      }
       emit('cadence://timecard-updated', {
         workday_date: state.workday_date,
         balance_min: state.session.balance_min,

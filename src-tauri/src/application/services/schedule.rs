@@ -530,7 +530,15 @@ impl CadenceAppService {
 
         let holiday = self.find_holiday_for_date(workday_date, &settings.country_code)?;
         let time_off = self.time_off_repo.find_for_date(workday_date)?;
-        let is_holiday = holiday.is_some() || time_off.is_some();
+        let is_full_day_time_off = time_off
+            .as_ref()
+            .map(|t| t.kind != "half_day_off")
+            .unwrap_or(false);
+        let is_half_day_off = time_off
+            .as_ref()
+            .map(|t| t.kind == "half_day_off")
+            .unwrap_or(false);
+        let is_holiday = holiday.is_some() || is_full_day_time_off;
         let holiday_name = holiday
             .as_ref()
             .map(|h| h.name.clone())
@@ -552,10 +560,17 @@ impl CadenceAppService {
                 if !is_workday || is_holiday {
                     s.target_work_min = 0;
                     s.balance_min = 0;
+                } else if is_half_day_off {
+                    s.target_work_min = settings.target_work_min() / 2;
+                    s.balance_min = 0;
                 }
                 s
             }
         };
+        if is_half_day_off && is_workday && !is_holiday {
+            session.target_work_min = settings.target_work_min() / 2;
+            session.balance_min = session.actual_work_min - session.target_work_min;
+        }
         if is_today {
             let live_worked = session.live_worked_min(now_wall);
             session.actual_work_min = live_worked;

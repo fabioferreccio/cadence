@@ -48,6 +48,44 @@ describe('Vacation & Day Off Management and Release Updater', () => {
     expect(remainingText).not.toContain('Personal Day');
   });
 
+  it('adds a Half Day Off in SettingsModal, auto-syncing end_date and rendering its pill badge', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const client = createInMemoryCadenceClient({ onboarding_completed: true });
+    render(<App client={client} />);
+    const settingsBtn = await screen.findByRole('button', { name: 'Settings' });
+
+    // Act
+    await user.click(settingsBtn);
+    const holidaysTab = await screen.findByRole('tab', { name: 'Holidays' });
+    await user.click(holidaysTab);
+
+    const kindSelect = await screen.findByLabelText('Kind');
+    const labelInput = screen.getByLabelText('Label');
+    const startInput = screen.getByLabelText('Start Date');
+    const endInput = screen.getByLabelText('End Date') as HTMLInputElement;
+    const addBtn = screen.getByTestId('add-time-off-btn');
+
+    fireEvent.change(startInput, { target: { value: '2026-09-04' } });
+    await user.selectOptions(kindSelect, 'half_day_off');
+    const endDisabled = endInput.disabled;
+    const syncedEndVal = endInput.value;
+
+    await user.type(labelInput, 'Doctor Appointment');
+    await user.click(addBtn);
+
+    await screen.findByText('Doctor Appointment');
+    const listEl = await screen.findByTestId('time-off-list');
+    const listText = listEl.textContent ?? '';
+
+    // Assert
+    expect(endDisabled).toBe(true);
+    expect(syncedEndVal).toBe('2026-09-04');
+    expect(listText).toContain('Half Day Off (50% target)');
+    expect(listText).toContain('2026-09-04');
+    expect(listText).toContain('Doctor Appointment');
+  });
+
   it('renders and dismisses the Update Available banner when checkForUpdates reports a newer release', async () => {
     // Arrange
     const user = userEvent.setup();

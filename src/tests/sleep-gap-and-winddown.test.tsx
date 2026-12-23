@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { createInMemoryCadenceClient } from '../api/cadenceClient';
@@ -47,5 +47,36 @@ describe('SleepGapModal & WindDownModal', () => {
     expect(loggedItem).toBeInTheDocument();
     expect(minutesBadge).toBeInTheDocument();
     expect(client.getState().session.overtime_authorized_min).toBe(30);
+  });
+
+  it('shows overtime explainer and revokes a logged overtime entry in WindDownModal', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const client = createInMemoryCadenceClient({ onboarding_completed: true });
+    render(<App client={client} />);
+    const windDownBtn = await screen.findByRole('button', { name: 'Wind-Down' });
+
+    // Act
+    await user.click(windDownBtn);
+    const dialog = await screen.findByRole('dialog', { name: 'End-of-Day Wind-Down' });
+    const explainer = within(dialog).getByText(/Authorizing overtime logs intentional extra hours/i);
+    await user.type(within(dialog).getByLabelText('Reason (optional)'), 'Hotfix deploy');
+    await user.click(within(dialog).getByRole('button', { name: 'Authorize Overtime' }));
+    await within(dialog).findByText('Hotfix deploy');
+
+    const removeBtn = within(dialog).getByRole('button', { name: 'Remove Hotfix deploy' });
+    await user.click(removeBtn);
+
+    await waitFor(() => {
+      if (within(dialog).queryByText('Hotfix deploy')) {
+        throw new Error('Overtime entry still present');
+      }
+    });
+    const removedItem = within(dialog).queryByText('Hotfix deploy');
+
+    // Assert
+    expect(explainer).toBeInTheDocument();
+    expect(removedItem).not.toBeInTheDocument();
+    expect(client.getState().session.overtime_authorized_min).toBe(0);
   });
 });

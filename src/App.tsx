@@ -44,6 +44,7 @@ import {
   useRebalanceDay,
   useResolveSleepGap,
   useRespondToCalendarEvent,
+  useRevokeOvertime,
   useSaveSettings,
   useSetAccountWriteEnabled,
   useSetManualDnd,
@@ -90,6 +91,7 @@ function CadenceShell() {
   const completeOnboarding = useCompleteOnboarding();
   const punchTimecard = usePunchTimecard();
   const authorizeOvertime = useAuthorizeOvertime();
+  const revokeOvertime = useRevokeOvertime();
   const logWellness = useLogWellness();
   const timerAction = useTimerAction();
   const createLocalEvent = useCreateLocalEvent();
@@ -555,9 +557,10 @@ function CadenceShell() {
         session={state.session}
         wellness={state.wellness}
         overtimeLogs={state.overtime_logs}
-        isPending={authorizeOvertime.isPending}
+        isPending={authorizeOvertime.isPending || revokeOvertime.isPending}
         t={t}
         onAuthorizeOvertime={(minutes, reason) => authorizeOvertime.mutate({ minutes, reason })}
+        onRevokeOvertime={(id) => revokeOvertime.mutate(id)}
         onClose={() => setWindDownOpen(false)}
       />
 

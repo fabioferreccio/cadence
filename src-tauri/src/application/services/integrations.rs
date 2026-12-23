@@ -834,9 +834,9 @@ impl CadenceAppService {
 
     pub fn save_time_off(&self, input: SaveTimeOffInput) -> Result<TimeOffEntryDto, AppError> {
         let kind = input.kind.trim();
-        if kind != "vacation" && kind != "day_off" {
+        if kind != "vacation" && kind != "day_off" && kind != "half_day_off" {
             return Err(AppError::Validation(format!(
-                "invalid time-off kind '{kind}' (expected 'vacation' or 'day_off')"
+                "invalid time-off kind '{kind}' (expected 'vacation', 'day_off', or 'half_day_off')"
             )));
         }
         validate_iso_date(&input.start_date)?;

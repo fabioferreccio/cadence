@@ -157,6 +157,18 @@ pub fn authorize_overtime(
 }
 
 #[tauri::command]
+pub fn revoke_overtime(
+    app: AppHandle,
+    service: State<'_, SharedService>,
+    id: String,
+) -> Result<WorkdaySessionDto, CommandError> {
+    let session = service.revoke_overtime(&id).map_err(CommandError::from)?;
+    let event = service.build_timecard_updated_event(&session);
+    emit_timecard_updated(&app, &event);
+    Ok(session)
+}
+
+#[tauri::command]
 pub fn log_wellness(
     service: State<'_, SharedService>,
     kind: String,

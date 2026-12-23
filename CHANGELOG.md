@@ -3,6 +3,21 @@
 All notable changes to **Cadence** (`com.ferreccio.cadence`) are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.6.1] - 2026-12-23
+
+### Breaking Changes
+- None.
+
+### Features
+- **Half-Day Off (`half_day_off`)**: Added SQLite Migration `007_v061_half_day_off.sql` and a new `Half Day Off (50% target)` time-off option (e.g., Christmas Eve / New Year's Eve) that sets daily target to 50% while keeping Pomodoro and hydration alerts active during the half shift.
+- **Revoke Overtime & Burnout Cap Explainer (`revoke_overtime`)**: Added a plain-language explanation of overtime authorization in `WindDownModal` and a `Remove` button on every logged overtime entry (`60/60` IPC commands).
+
+### Fixes
+- Fixed horizontal overflow in `SettingsModal` custom holiday form (`grid-cols-2`), added sleek theme-aware custom scrollbars in `src/styles/index.css`, and removed duplicate holiday country input from `Desktop & Shortcuts`.
+
+### Performance
+- None.
+
 ## [0.6.0] - 2026-12-23
 
 ### Breaking Changes

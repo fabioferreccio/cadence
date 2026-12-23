@@ -82,7 +82,7 @@ export interface WorkdaySession {
   adjustment_reason?: string | null;
 }
 
-export type TimeOffKind = 'vacation' | 'day_off';
+export type TimeOffKind = 'vacation' | 'day_off' | 'half_day_off';
 
 export interface TimeOffEntry {
   id: string;
@@ -137,6 +137,7 @@ export type WorkdayCellStatus =
   | 'holiday'
   | 'vacation'
   | 'day_off'
+  | 'half_day_off'
   | 'weekend'
   | 'missing_punch'
   | 'on_target'
@@ -598,6 +599,7 @@ export interface CadenceClient {
   completeOnboarding(startTime: string, endTime: string, lunchTime: string): Promise<BootstrapState>;
   punchTimecard(punch: TimecardPunch): Promise<WorkdaySession>;
   authorizeOvertime(minutes: number, reason: string | null): Promise<WorkdaySession>;
+  revokeOvertime(id: string): Promise<WorkdaySession>;
   logWellness(kind: 'water' | 'stretch'): Promise<WellnessDailyLog>;
   timerAction(action: TimerAction, snoozeMin?: number): Promise<TimerSnapshot>;
   createLocalEvent(draft: LocalEventDraft): Promise<ScheduleBlock[]>;

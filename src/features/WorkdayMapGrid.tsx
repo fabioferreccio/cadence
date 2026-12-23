@@ -68,6 +68,13 @@ function getStatusStyle(status: WorkdayCellStatus): {
         color: 'var(--emerald-text)',
         dot: 'var(--emerald)',
       };
+    case 'half_day_off':
+      return {
+        bg: 'var(--amber-soft)',
+        border: 'var(--amber-border)',
+        color: 'var(--amber-text)',
+        dot: 'var(--amber)',
+      };
     case 'pre_tracking':
     case 'weekend':
     case 'future':
@@ -89,6 +96,7 @@ const LEGEND_STATUSES: WorkdayCellStatus[] = [
   'missing_punch',
   'holiday',
   'vacation',
+  'half_day_off',
   'pre_tracking',
 ];
 

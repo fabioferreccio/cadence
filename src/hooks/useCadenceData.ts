@@ -104,6 +104,19 @@ export function useAuthorizeOvertime() {
   });
 }
 
+export function useRevokeOvertime() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => client.revokeOvertime(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: CADENCE_BOOTSTRAP_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_DAILY_REPORT_KEY });
+      void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
+  });
+}
+
 export function useLogWellness() {
   const client = useCadenceClient();
   const queryClient = useQueryClient();

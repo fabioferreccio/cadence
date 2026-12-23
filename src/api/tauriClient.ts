@@ -49,6 +49,7 @@ export function createTauriCadenceClient(): CadenceClient {
     punchTimecard: (punch) => invoke<WorkdaySession>('punch_timecard', { punch }),
     authorizeOvertime: (minutes, reason) =>
       invoke<WorkdaySession>('authorize_overtime', { minutes, reason }),
+    revokeOvertime: (id) => invoke<WorkdaySession>('revoke_overtime', { id }),
     logWellness: (kind) => invoke<WellnessDailyLog>('log_wellness', { kind }),
     timerAction: (action, snoozeMin) =>
       invoke<TimerSnapshot>('timer_action', { action, snoozeMin }),

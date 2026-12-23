@@ -75,10 +75,14 @@ fn upgrades_from_v2_to_v3_with_backup_and_validates_v020_repos() {
     assert_eq!(fifth, vec![5]);
     assert_eq!(current_schema_version(&conn).expect("ver"), 5);
     assert!(backup_path_for_version(&db_path, 4).exists());
-    let sixth = run_migration_slice(&conn, Some(&db_path), MIGRATIONS).expect("v6");
+    let sixth = run_migration_slice(&conn, Some(&db_path), &MIGRATIONS[..6]).expect("v6");
     assert_eq!(sixth, vec![6]);
     assert_eq!(current_schema_version(&conn).expect("ver"), 6);
     assert!(backup_path_for_version(&db_path, 5).exists());
+    let seventh = run_migration_slice(&conn, Some(&db_path), MIGRATIONS).expect("v7");
+    assert_eq!(seventh, vec![7]);
+    assert_eq!(current_schema_version(&conn).expect("ver"), 7);
+    assert!(backup_path_for_version(&db_path, 6).exists());
     drop(conn);
 
     let db = Database::open(&db_path).expect("reopen");

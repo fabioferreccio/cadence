@@ -142,6 +142,23 @@ impl CadenceAppService {
         Ok(WorkdaySessionDto::from(&session))
     }
 
+    pub fn revoke_overtime(&self, id: &str) -> Result<WorkdaySessionDto, AppError> {
+        let trimmed = id.trim();
+        if trimmed.is_empty() {
+            return Err(AppError::Validation(
+                "overtime log id is required".to_string(),
+            ));
+        }
+        let affected = self.timecard_repo.delete_overtime_log(trimmed)?;
+        if affected == 0 {
+            return Err(AppError::NotFound(format!("overtime log '{trimmed}'")));
+        }
+        let today = self.clock.today_date();
+        let settings = self.load_settings()?;
+        let session = self.ensure_today_session(&today, &settings)?;
+        Ok(WorkdaySessionDto::from(&session))
+    }
+
     pub fn log_wellness(&self, kind: &str) -> Result<WellnessDailyLogDto, AppError> {
         let today = self.clock.today_date();
         let settings = self.load_settings()?;
@@ -337,18 +354,148 @@ impl CadenceAppService {
         let is_holiday = self
             .find_holiday_for_date(&input.workday_date, &settings.country_code)?
             .is_some();
-        let is_time_off = self
-            .time_off_repo
-            .find_for_date(&input.workday_date)?
-            .is_some();
-        if is_non_workday || is_holiday || is_time_off {
+        let time_off = self.time_off_repo.find_for_date(&input.workday_date)?;
+        let is_full_day_time_off = time_off
+            .as_ref()
+            .map(|t| t.kind != "half_day_off")
+            .unwrap_or(false);
+        let is_half_day_off = time_off
+            .as_ref()
+            .map(|t| t.kind == "half_day_off")
+            .unwrap_or(false);
+        if is_non_workday || is_holiday || is_full_day_time_off {
             session.target_work_min = 0;
             session.balance_min = session.actual_work_min;
+            session.recompute_expected_exit(&settings);
+        } else if is_half_day_off {
+            session.target_work_min = settings.target_work_min() / 2;
+            session.balance_min = session.actual_work_min - session.target_work_min;
             session.recompute_expected_exit(&settings);
         }
 
         self.timecard_repo
             .upsert_session(&session_to_record(&session))?;
         Ok(WorkdaySessionDto::from(&session))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::ports::{AuthStatus, BoxFuture, FetchedCalendarEvent};
+
+    struct FakeClock {
+        now: DateTime<Utc>,
+    }
+    impl ClockPort for FakeClock {
+        fn now_utc(&self) -> DateTime<Utc> {
+            self.now
+        }
+        fn local_wall_now(&self) -> DateTime<Utc> {
+            self.now
+        }
+        fn today_date(&self) -> String {
+            self.now.format("%Y-%m-%d").to_string()
+        }
+        fn monotonic_secs(&self) -> u64 {
+            1000
+        }
+    }
+
+    struct NoopSecretStore;
+    impl SecretStore for NoopSecretStore {
+        fn set_secret(&self, _key: &str, _value: &str) -> Result<(), AppError> {
+            Ok(())
+        }
+        fn get_secret(&self, _key: &str) -> Result<Option<String>, AppError> {
+            Ok(None)
+        }
+        fn delete_secret(&self, _key: &str) -> Result<(), AppError> {
+            Ok(())
+        }
+    }
+
+    struct NoopCalendarProvider;
+    impl CalendarProvider for NoopCalendarProvider {
+        fn authenticate<'a>(
+            &'a self,
+            _account_id: &'a str,
+        ) -> BoxFuture<'a, Result<AuthStatus, AppError>> {
+            Box::pin(async { Ok(AuthStatus::Connected) })
+        }
+
+        fn fetch_events<'a>(
+            &'a self,
+            _account_id: &'a str,
+            _base_url: Option<&'a str>,
+            _start: DateTime<Utc>,
+            _end: DateTime<Utc>,
+        ) -> BoxFuture<'a, Result<Vec<FetchedCalendarEvent>, AppError>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+    }
+
+    fn make_service(iso_now: &str) -> CadenceAppService {
+        let db = Database::open_in_memory().expect("in-memory db");
+        let now = DateTime::parse_from_rfc3339(iso_now)
+            .expect("valid rfc3339")
+            .with_timezone(&Utc);
+        let clock: Arc<dyn ClockPort> = Arc::new(FakeClock { now });
+        let secrets: Arc<dyn SecretStore> = Arc::new(NoopSecretStore);
+        let cal: Arc<dyn CalendarProvider> = Arc::new(NoopCalendarProvider);
+        CadenceAppService::new(db, clock, secrets, cal.clone(), cal.clone(), cal, 10)
+            .expect("service init")
+    }
+
+    #[test]
+    fn half_day_off_keeps_alerts_active_and_halves_adjust_timecard_target() {
+        let svc = make_service("2026-12-10T10:00:00Z"); // Thursday
+        svc.save_time_off(SaveTimeOffInput {
+            id: None,
+            kind: "half_day_off".to_string(),
+            start_date: "2026-12-10".to_string(),
+            end_date: "2026-12-10".to_string(),
+            label: "Dentist Afternoon".to_string(),
+        })
+        .expect("save half_day_off");
+
+        let boot = svc.get_bootstrap_state().expect("bootstrap");
+        assert!(!boot.is_holiday_today);
+        assert!(!boot.dnd.suppress_tier2_tier3);
+        assert_eq!(boot.session.target_work_min, 240);
+
+        let adjusted = svc
+            .adjust_timecard(AdjustTimecardInput {
+                workday_date: "2026-12-10".to_string(),
+                clock_in: Some("08:00".to_string()),
+                lunch_out: None,
+                lunch_in: None,
+                clock_out: Some("12:00".to_string()),
+                reason: Some("Worked morning half-day".to_string()),
+            })
+            .expect("adjust_timecard");
+        assert_eq!(adjusted.target_work_min, 240);
+        assert_eq!(adjusted.actual_work_min, 240);
+        assert_eq!(adjusted.balance_min, 0);
+    }
+
+    #[test]
+    fn revoke_overtime_deletes_log_and_updates_authorized_minutes() {
+        let svc = make_service("2026-12-10T17:30:00Z");
+        let after_auth = svc
+            .authorize_overtime(60, Some("Release deploy".to_string()))
+            .expect("authorize_overtime");
+        assert_eq!(after_auth.overtime_authorized_min, 60);
+
+        let boot = svc.get_bootstrap_state().expect("bootstrap");
+        assert_eq!(boot.overtime_logs.len(), 1);
+        let log_id = boot.overtime_logs[0].id.clone();
+
+        let after_revoke = svc.revoke_overtime(&log_id).expect("revoke_overtime");
+        assert_eq!(after_revoke.overtime_authorized_min, 0);
+        assert!(!after_revoke.overtime_exceeds_cap);
+
+        let boot_after = svc.get_bootstrap_state().expect("bootstrap after revoke");
+        assert!(boot_after.overtime_logs.is_empty());
     }
 }

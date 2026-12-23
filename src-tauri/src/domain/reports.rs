@@ -536,6 +536,8 @@ pub enum WorkdayCellStatus {
     Holiday,
     Vacation,
     DayOff,
+    #[serde(rename = "half_day_off")]
+    HalfDayOff,
     Weekend,
     MissingPunch,
     OnTarget,
@@ -572,7 +574,7 @@ pub struct WorkdayMap {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimeOffRange {
-    pub kind: String, // "vacation" | "day_off"
+    pub kind: String, // "vacation" | "day_off" | "half_day_off"
     pub start_date: String,
     pub end_date: String,
     pub label: String,
@@ -666,19 +668,58 @@ pub fn build_workday_map(
                 worked,
             )
         } else if let Some(to) = time_off {
-            let worked = session.map(|s| s.actual_work_min).unwrap_or(0);
-            if has_punch {
-                worked_days += 1;
-                month_balance_min += worked;
+            if to.kind == "half_day_off" {
+                let half_target = settings.target_work_min() / 2;
+                if has_punch {
+                    let s = session.unwrap();
+                    let worked = s.actual_work_min;
+                    let balance = worked - half_target;
+                    worked_days += 1;
+                    if is_today && matches!(s.status, WorkdayStatus::Working | WorkdayStatus::Lunch)
+                    {
+                        (
+                            WorkdayCellStatus::InProgress,
+                            Some(to.label.clone()),
+                            worked,
+                            half_target,
+                            balance,
+                        )
+                    } else {
+                        month_balance_min += balance;
+                        let st = if balance > 15 {
+                            WorkdayCellStatus::Overtime
+                        } else if balance < -15 {
+                            WorkdayCellStatus::Deficit
+                        } else {
+                            WorkdayCellStatus::OnTarget
+                        };
+                        (st, Some(to.label.clone()), worked, half_target, balance)
+                    }
+                } else {
+                    time_off_days += 1;
+                    (
+                        WorkdayCellStatus::HalfDayOff,
+                        Some(to.label.clone()),
+                        0,
+                        half_target,
+                        0,
+                    )
+                }
             } else {
-                time_off_days += 1;
+                let worked = session.map(|s| s.actual_work_min).unwrap_or(0);
+                if has_punch {
+                    worked_days += 1;
+                    month_balance_min += worked;
+                } else {
+                    time_off_days += 1;
+                }
+                let st = if to.kind == "vacation" {
+                    WorkdayCellStatus::Vacation
+                } else {
+                    WorkdayCellStatus::DayOff
+                };
+                (st, Some(to.label.clone()), worked, 0, worked)
             }
-            let st = if to.kind == "vacation" {
-                WorkdayCellStatus::Vacation
-            } else {
-                WorkdayCellStatus::DayOff
-            };
-            (st, Some(to.label.clone()), worked, 0, worked)
         } else if !is_workday {
             let worked = session.map(|s| s.actual_work_min).unwrap_or(0);
             if has_punch {
@@ -820,5 +861,61 @@ mod tests {
             .find(|d| d.workday_date == "2026-12-15")
             .expect("2026-12-15 present");
         assert_eq!(regular_future.status, WorkdayCellStatus::Future);
+    }
+
+    #[test]
+    fn half_day_off_uses_50_percent_target_and_classifies_punched_days() {
+        let settings = WorkdaySettings::default(); // 480 min target -> 240 min half-day
+        let time_offs = vec![
+            TimeOffRange {
+                kind: "half_day_off".to_string(),
+                start_date: "2026-12-08".to_string(),
+                end_date: "2026-12-08".to_string(),
+                label: "Medical Morning".to_string(),
+            },
+            TimeOffRange {
+                kind: "half_day_off".to_string(),
+                start_date: "2026-12-09".to_string(),
+                end_date: "2026-12-09".to_string(),
+                label: "Half-Day Leave".to_string(),
+            },
+        ];
+
+        let mut worked_session = WorkdaySession::new_for_date("2026-12-08".to_string(), &settings);
+        worked_session.actual_work_min = 240;
+        worked_session.status = WorkdayStatus::Ended;
+
+        let map = build_workday_map(
+            "2026-12",
+            "2026-12-10",
+            Some("2026-12-01"),
+            None,
+            &settings,
+            &[worked_session],
+            &[],
+            &time_offs,
+            &BTreeMap::new(),
+        )
+        .expect("workday map should build");
+
+        let punched = map
+            .days
+            .iter()
+            .find(|d| d.workday_date == "2026-12-08")
+            .expect("2026-12-08 present");
+        assert_eq!(punched.status, WorkdayCellStatus::OnTarget);
+        assert_eq!(punched.target_work_min, 240);
+        assert_eq!(punched.balance_min, 0);
+        assert_eq!(punched.label.as_deref(), Some("Medical Morning"));
+
+        let unpunched = map
+            .days
+            .iter()
+            .find(|d| d.workday_date == "2026-12-09")
+            .expect("2026-12-09 present");
+        assert_eq!(unpunched.status, WorkdayCellStatus::HalfDayOff);
+        assert_eq!(unpunched.target_work_min, 240);
+        assert_eq!(unpunched.balance_min, 0);
+        assert_eq!(unpunched.label.as_deref(), Some("Half-Day Leave"));
     }
 }

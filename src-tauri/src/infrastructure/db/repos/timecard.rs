@@ -212,6 +212,12 @@ impl TimecardRepo {
         Ok(())
     }
 
+    pub fn delete_overtime_log(&self, id: &str) -> Result<usize, DbError> {
+        let conn = self.db.lock()?;
+        let affected = conn.execute("DELETE FROM overtime_logs WHERE id = ?1", params![id])?;
+        Ok(affected)
+    }
+
     pub fn list_overtime_logs(
         &self,
         workday_date: &str,

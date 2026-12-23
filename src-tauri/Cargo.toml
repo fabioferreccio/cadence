@@ -1,6 +1,6 @@
 [package]
 name = "cadence"
-version = "0.6.0"
+version = "0.6.1"
 license = "MIT"
 description = "Local-first cross-platform workday companion with Pomodoro, wellness breaks, timecard, calendars, and dev demand hub."
 authors = ["Fábio Ferreccio"]

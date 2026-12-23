@@ -444,6 +444,8 @@ export interface Translations {
     water: string;
     stretch: string;
     overtimeLogged: string;
+    overtimeExplainer: string;
+    revokeOvertime: string;
     authorizeTitle: string;
     minutes: string;
     reason: string;
@@ -556,6 +558,7 @@ export interface Translations {
     kindLabel: string;
     vacation: string;
     dayOff: string;
+    halfDayOff: string;
     startDate: string;
     endDate: string;
     labelLabel: string;

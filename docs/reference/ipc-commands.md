@@ -17,6 +17,7 @@ All 57 Tauri commands are exposed through the single frontend seam `src/api/cade
 - `punch_timecard` — Record `clock_in`, `lunch_out`, `lunch_in`, `clock_out`, or `reopen` (with optional auto-orchestration).
 - `adjust_timecard` — Manually or retroactively adjust punches (`HH:MM` or RFC3339) with optional reason.
 - `authorize_overtime` — Log capped overtime authorization for today.
+- `revoke_overtime` — Delete a logged overtime authorization and recalculate today's overtime cap status.
 - `log_wellness` — Increment daily `water` or `stretch` counter.
 - `timer_action` — Control authoritative Rust timer (`start`, `pause`, `resume`, `complete`, `skip`, `snooze`).
 - `resolve_sleep_gap` — Resolve detected OS sleep/wake gap (`lunch_or_break`, `offline_work`, `ignore`).

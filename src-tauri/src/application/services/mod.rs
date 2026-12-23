@@ -338,6 +338,17 @@ impl CadenceAppService {
             }
         };
         session.recompute_live(self.clock.local_wall_now(), settings);
+        if let Some(time_off) = self.time_off_repo.find_for_date(workday_date)? {
+            if time_off.kind == "half_day_off" {
+                session.target_work_min = settings.target_work_min() / 2;
+                session.balance_min = session.actual_work_min - session.target_work_min;
+                session.recompute_expected_exit(settings);
+            } else {
+                session.target_work_min = 0;
+                session.balance_min = session.actual_work_min;
+                session.recompute_expected_exit(settings);
+            }
+        }
         Ok(session)
     }
 
@@ -456,10 +467,15 @@ impl CadenceAppService {
         let today = self.clock.today_date();
         let slots = self.list_slots_for_date(&today, false)?;
         let in_busy = is_in_busy_meeting(&slots, self.clock.local_wall_now());
+        let has_full_day_time_off = self
+            .time_off_repo
+            .find_for_date(&today)?
+            .map(|t| t.kind != "half_day_off")
+            .unwrap_or(false);
         let is_holiday_today = self
             .find_holiday_for_date(&today, &settings.country_code)?
             .is_some()
-            || self.time_off_repo.find_for_date(&today)?.is_some();
+            || has_full_day_time_off;
         Ok(compute_dnd_state_with_holiday(
             manual_enabled,
             in_busy,
@@ -523,10 +539,16 @@ impl CadenceAppService {
 
         let today_holiday = self.find_holiday_for_date(&workday_date, &settings.country_code)?;
         let today_time_off = self.time_off_repo.find_for_date(&workday_date)?;
-        let is_holiday_today = today_holiday.is_some() || today_time_off.is_some();
-        let today_holiday_name = today_holiday
-            .map(|h| h.name)
-            .or_else(|| today_time_off.map(|t| t.label));
+        let has_full_day_time_off = today_time_off
+            .as_ref()
+            .map(|t| t.kind != "half_day_off")
+            .unwrap_or(false);
+        let is_holiday_today = today_holiday.is_some() || has_full_day_time_off;
+        let today_holiday_name = today_holiday.map(|h| h.name).or_else(|| {
+            today_time_off
+                .filter(|t| t.kind != "half_day_off")
+                .map(|t| t.label)
+        });
         let local_ai_config = local_ai_config_from_record(self.local_ai_repo.get()?);
 
         let now_wall = self.clock.local_wall_now();
