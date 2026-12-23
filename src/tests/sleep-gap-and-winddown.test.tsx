@@ -33,10 +33,11 @@ describe('SleepGapModal & WindDownModal', () => {
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({ onboarding_completed: true });
     render(<App client={client} />);
-    const windDownBtn = await screen.findByRole('button', { name: 'Wind-Down' });
+    const workdayMenuBtn = await screen.findByTestId('menu-workday-btn');
 
     // Act
-    await user.click(windDownBtn);
+    await user.click(workdayMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Wind-Down' }));
     const dialog = await screen.findByRole('dialog', { name: 'End-of-Day Wind-Down' });
     await user.type(within(dialog).getByLabelText('Reason (optional)'), 'Release checklist');
     await user.click(within(dialog).getByRole('button', { name: 'Authorize Overtime' }));
@@ -54,10 +55,11 @@ describe('SleepGapModal & WindDownModal', () => {
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({ onboarding_completed: true });
     render(<App client={client} />);
-    const windDownBtn = await screen.findByRole('button', { name: 'Wind-Down' });
+    const workdayMenuBtn = await screen.findByTestId('menu-workday-btn');
 
     // Act
-    await user.click(windDownBtn);
+    await user.click(workdayMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Wind-Down' }));
     const dialog = await screen.findByRole('dialog', { name: 'End-of-Day Wind-Down' });
     const explainer = within(dialog).getByText(/Authorizing overtime logs intentional extra hours/i);
     await user.type(within(dialog).getByLabelText('Reason (optional)'), 'Hotfix deploy');

@@ -9,10 +9,11 @@ describe('Auto-DND & Alert Suppression', () => {
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({ onboarding_completed: true });
     render(<App client={client} />);
-    const settingsTrigger = await screen.findByRole('button', { name: 'Settings' });
+    const systemMenuBtn = await screen.findByTestId('menu-system-btn');
 
     // Act
-    await user.click(settingsTrigger);
+    await user.click(systemMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
     await user.click(await screen.findByRole('tab', { name: 'Desktop & Shortcuts' }));
     await user.click(await screen.findByRole('button', { name: 'Test Tier 2 Toast' }));
     const toastBeforeDnd = await screen.findByTestId('tier2-toast');
@@ -23,7 +24,8 @@ describe('Auto-DND & Alert Suppression', () => {
     await screen.findByRole('button', { name: 'DND: ON' });
     const toastAfterDnd = screen.queryByTestId('tier2-toast');
 
-    await user.click(settingsTrigger);
+    await user.click(systemMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
     await user.click(await screen.findByRole('tab', { name: 'Desktop & Shortcuts' }));
     await user.click(await screen.findByRole('button', { name: 'Test Tier 3 Calm Break' }));
     const calmBreakWhileDnd = screen.queryByTestId('tier3-calm-break');
@@ -51,7 +53,8 @@ describe('Auto-DND & Alert Suppression', () => {
       client.setInBusyMeeting(true);
     });
     const dndBtn = await screen.findByRole('button', { name: 'DND: ON' });
-    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByTestId('menu-system-btn'));
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
     await user.click(await screen.findByRole('tab', { name: 'Desktop & Shortcuts' }));
     const suppressedNote = await screen.findByText('Suppressed while DND is active');
     await user.click(screen.getByRole('button', { name: 'Test Tier 2 Toast' }));
@@ -67,10 +70,11 @@ describe('Auto-DND & Alert Suppression', () => {
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({ onboarding_completed: true });
     render(<App client={client} />);
-    const settingsTrigger = await screen.findByRole('button', { name: 'Settings' });
+    const systemMenuBtn = await screen.findByTestId('menu-system-btn');
 
     // Act
-    await user.click(settingsTrigger);
+    await user.click(systemMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
     await user.click(await screen.findByRole('tab', { name: 'Desktop & Shortcuts' }));
     await user.click(await screen.findByRole('button', { name: 'Test Tier 3 Calm Break' }));
     const calmCard = await screen.findByTestId('tier3-calm-break');

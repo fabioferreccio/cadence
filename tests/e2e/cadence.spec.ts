@@ -115,10 +115,12 @@ test.describe('Cadence v0.1.0 E2E', () => {
     await completeFirstRunOnboarding(page);
 
     // Act — preview mini-widget and Tier 2 toast via Settings -> Desktop & Shortcuts before DND
+    await page.getByTestId('menu-view-btn').click();
     await page.getByRole('button', { name: 'Mini-Widget' }).click();
     const miniWidget = page.getByTestId('floating-mini-widget');
     await expect(miniWidget).toBeVisible();
 
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const settingsForToast = page.getByRole('dialog', { name: 'Preferences' });
     await settingsForToast.getByRole('tab', { name: 'Desktop & Shortcuts' }).click();
@@ -133,6 +135,7 @@ test.describe('Cadence v0.1.0 E2E', () => {
     await expect(dndOnBtn).toHaveAttribute('aria-pressed', 'true');
 
     // Attempt Tier 3 alert while DND is active via Settings -> Desktop & Shortcuts and dismiss with Escape
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
     await expect(settingsDialog).toBeVisible();
@@ -158,8 +161,11 @@ test.describe('Cadence v0.1.0 E2E', () => {
     const darkThemeAttr = await page.evaluate(() => document.documentElement.dataset.theme);
 
     // Act — switch to Light mode and read CSS custom property tokens
+    await page.getByTestId('menu-view-btn').click();
     await page.getByRole('button', { name: 'Light' }).click();
+    await page.getByTestId('menu-view-btn').click();
     await expect(page.getByRole('button', { name: 'Dark' })).toBeVisible();
+    await page.keyboard.press('Escape');
     const lightTokens = await page.evaluate(() => {
       const style = getComputedStyle(document.documentElement);
       return {
@@ -172,6 +178,7 @@ test.describe('Cadence v0.1.0 E2E', () => {
     });
 
     // Act — decouple locale (pt-BR) and country_code (US) in Settings
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
     await settingsDialog.getByRole('tab', { name: 'Holidays' }).click();
@@ -185,6 +192,7 @@ test.describe('Cadence v0.1.0 E2E', () => {
     const ptHeadingVisible = await page.getByRole('heading', { name: 'Ponto do Dia' }).isVisible();
 
     // Re-open Settings in pt-BR to verify country_code stayed US independently of locale
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Configurações' }).click();
     const ptDialog = page.getByRole('dialog', { name: 'Preferências' });
     await ptDialog.getByRole('tab', { name: 'Desktop e Atalhos' }).click();
@@ -266,6 +274,7 @@ test.describe('Cadence v0.2.0 E2E', () => {
     const currentYear = new Date().getUTCFullYear();
 
     // Act — open Reports modal on Daily tab
+    await page.getByTestId('menu-workday-btn').click();
     await page.getByTestId('open-reports-btn').click();
     const reportsDialog = page.getByRole('dialog', { name: 'Activity & Hours Reports' });
     await expect(reportsDialog).toBeVisible();
@@ -312,6 +321,7 @@ test.describe('Cadence v0.2.0 E2E', () => {
     const municipalDate = `${currentYear}-01-25`;
 
     // Act — open Settings -> Holidays tab
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
     await expect(settingsDialog).toBeVisible();
@@ -336,6 +346,7 @@ test.describe('Cadence v0.2.0 E2E', () => {
     // Close and re-open Settings -> Holidays tab to confirm persistence
     await settingsDialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(settingsDialog).toBeHidden();
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const reopenedDialog = page.getByRole('dialog', { name: 'Preferences' });
     await reopenedDialog.getByRole('tab', { name: 'Holidays' }).click();
@@ -367,6 +378,7 @@ test.describe('Cadence v0.2.0 E2E', () => {
     await completeFirstRunOnboarding(page);
 
     // Act — open Settings -> Backup & Data tab
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
     await expect(settingsDialog).toBeVisible();
@@ -481,6 +493,7 @@ test.describe('Cadence v0.2.0 E2E', () => {
     await completeFirstRunOnboarding(page);
 
     // Act — open Integrations -> Local AI & Skills tab
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Integrations' }).click();
     const integrationsDialog = page.getByRole('dialog', { name: 'Calendar Integrations' });
     await expect(integrationsDialog).toBeVisible();
@@ -660,6 +673,7 @@ test.describe('Cadence v0.3.0 E2E', () => {
     await completeFirstRunOnboarding(page);
 
     // Act — open Integrations -> Dev & Messaging tab and connect GitLab PAT
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Integrations' }).click();
     const intDialog = page.getByRole('dialog', { name: 'Calendar Integrations' });
     await expect(intDialog).toBeVisible();
@@ -768,6 +782,7 @@ test.describe('Cadence v0.4.0 E2E', () => {
     await completeFirstRunOnboarding(page);
 
     // Act — open Settings -> Holidays tab and add Vacation range + Day Off
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
     await settingsDialog.waitFor({ state: 'visible' });
@@ -830,6 +845,7 @@ test.describe('Cadence v0.5.0 E2E', () => {
     await completeFirstRunOnboarding(page);
 
     // Act — switch locale to pt-BR in Settings -> Desktop & Shortcuts
+    await page.getByTestId('menu-system-btn').click();
     await page.getByRole('button', { name: 'Settings' }).click();
     const settingsDialog = page.getByRole('dialog', { name: 'Preferences' });
     await settingsDialog.getByRole('tab', { name: 'Desktop & Shortcuts' }).click();

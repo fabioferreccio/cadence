@@ -13,10 +13,11 @@ describe('ReportsModal (Daily & Monthly + Export)', () => {
       workday_date: '2026-12-21',
     });
     render(<App client={client} />);
-    const openBtn = await screen.findByTestId('open-reports-btn');
+    const workdayMenuBtn = await screen.findByTestId('menu-workday-btn');
 
     // Act
-    await user.click(openBtn);
+    await user.click(workdayMenuBtn);
+    await user.click(await screen.findByTestId('open-reports-btn'));
     const dialog = await screen.findByRole('dialog', { name: /Activity & Hours Reports/i });
     const hadWorkedKpi = (await within(dialog).findByText('Worked / Target')).isConnected;
     const hadDistBar = within(dialog).getByRole('img', { name: /Time Distribution/i }).isConnected;
@@ -41,10 +42,11 @@ describe('ReportsModal (Daily & Monthly + Export)', () => {
       workday_date: '2026-12-21',
     });
     render(<App client={client} />);
-    const openBtn = await screen.findByTestId('open-reports-btn');
+    const workdayMenuBtn = await screen.findByTestId('menu-workday-btn');
 
     // Act
-    await user.click(openBtn);
+    await user.click(workdayMenuBtn);
+    await user.click(await screen.findByTestId('open-reports-btn'));
     const dialog = await screen.findByRole('dialog', { name: /Activity & Hours Reports/i });
     const dateInput = await within(dialog).findByLabelText('Select Day');
     await user.clear(dateInput);
@@ -69,10 +71,11 @@ describe('ReportsModal (Daily & Monthly + Export)', () => {
       workday_date: '2026-12-21',
     });
     render(<App client={client} />);
-    const openBtn = await screen.findByTestId('open-reports-btn');
+    const workdayMenuBtn = await screen.findByTestId('menu-workday-btn');
 
     // Act
-    await user.click(openBtn);
+    await user.click(workdayMenuBtn);
+    await user.click(await screen.findByTestId('open-reports-btn'));
     const dialog = await screen.findByRole('dialog', { name: /Activity & Hours Reports/i });
     await within(dialog).findByText('Worked / Target');
     await user.click(within(dialog).getByRole('button', { name: 'Export CSV' }));

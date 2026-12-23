@@ -25,6 +25,7 @@ describe('External Calendar Writes (Opt-In), PAT Dev/Messaging & Meeting RSVP', 
     render(<App client={client} />);
 
     // Act
+    await user.click(await screen.findByTestId('menu-system-btn'));
     await user.click(await screen.findByRole('button', { name: 'Integrations' }));
     const intDialog = await screen.findByRole('dialog', { name: 'Calendar Integrations' });
     const writeSwitch = within(intDialog).getByRole('switch', {

@@ -35,10 +35,12 @@ describe('Settings, Accessibility, Theme & Decoupled i18n', () => {
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({ onboarding_completed: true });
     render(<App client={client} />);
-    const themeBtn = await screen.findByRole('button', { name: 'Light' });
+    const viewMenuBtn = await screen.findByTestId('menu-view-btn');
 
     // Act
-    await user.click(themeBtn);
+    await user.click(viewMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Light' }));
+    await user.click(viewMenuBtn);
     await screen.findByRole('button', { name: 'Dark' });
 
     // Assert
@@ -51,10 +53,11 @@ describe('Settings, Accessibility, Theme & Decoupled i18n', () => {
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({ onboarding_completed: true });
     render(<App client={client} />);
-    const settingsBtn = await screen.findByRole('button', { name: 'Settings' });
+    const systemMenuBtn = await screen.findByTestId('menu-system-btn');
 
     // Act
-    await user.click(settingsBtn);
+    await user.click(systemMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Preferences' });
     await user.click(within(dialog).getByRole('tab', { name: 'Wellness & Breaks' }));
     const waterGoalInput = await within(dialog).findByLabelText('Water goal (cups)');

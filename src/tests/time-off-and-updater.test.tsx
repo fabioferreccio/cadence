@@ -9,10 +9,11 @@ describe('Vacation & Day Off Management and Release Updater', () => {
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({ onboarding_completed: true });
     render(<App client={client} />);
-    const settingsBtn = await screen.findByRole('button', { name: 'Settings' });
+    const systemMenuBtn = await screen.findByTestId('menu-system-btn');
 
     // Act
-    await user.click(settingsBtn);
+    await user.click(systemMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
     const holidaysTab = await screen.findByRole('tab', { name: 'Holidays' });
     await user.click(holidaysTab);
 
@@ -53,10 +54,11 @@ describe('Vacation & Day Off Management and Release Updater', () => {
     const user = userEvent.setup();
     const client = createInMemoryCadenceClient({ onboarding_completed: true });
     render(<App client={client} />);
-    const settingsBtn = await screen.findByRole('button', { name: 'Settings' });
+    const systemMenuBtn = await screen.findByTestId('menu-system-btn');
 
     // Act
-    await user.click(settingsBtn);
+    await user.click(systemMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
     const holidaysTab = await screen.findByRole('tab', { name: 'Holidays' });
     await user.click(holidaysTab);
 

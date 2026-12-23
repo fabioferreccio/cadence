@@ -45,6 +45,7 @@ describe('Backup & Data and Holidays Management', () => {
       workday_date: '2026-12-21',
     });
     render(<App client={client} />);
+    await user.click(await screen.findByTestId('menu-system-btn'));
     const settingsBtn = await screen.findByRole('button', { name: 'Settings' });
     await user.click(settingsBtn);
     const dialog = await screen.findByRole('dialog', { name: 'Preferences' });
@@ -142,10 +143,11 @@ describe('Backup & Data and Holidays Management', () => {
       workday_date: '2026-12-21',
     });
     render(<App client={client} />);
-    const settingsBtn = await screen.findByRole('button', { name: 'Settings' });
+    const systemMenuBtn = await screen.findByTestId('menu-system-btn');
 
     // Act
-    await user.click(settingsBtn);
+    await user.click(systemMenuBtn);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Preferences' });
     await user.click(within(dialog).getByRole('tab', { name: 'Holidays' }));
     await user.click(within(dialog).getByRole('button', { name: 'Sync BrasilAPI / Nager.Date' }));

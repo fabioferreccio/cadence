@@ -22,6 +22,7 @@ import { OnboardingModal } from './features/modals/OnboardingModal';
 import { ReportsModal } from './features/modals/ReportsModal';
 import { SettingsModal, type SettingsTab } from './features/modals/SettingsModal';
 import { SleepGapModal } from './features/modals/SleepGapModal';
+import { WhatsNewModal } from './features/modals/WhatsNewModal';
 import { WindDownModal } from './features/modals/WindDownModal';
 import { WorkdayMapModal } from './features/modals/WorkdayMapModal';
 import { TimecardCard } from './features/TimecardCard';
@@ -131,6 +132,7 @@ function CadenceShell() {
   const [adjustTimecardOpen, setAdjustTimecardOpen] = useState(false);
   const [adjustTimecardDate, setAdjustTimecardDate] = useState<string | null>(null);
   const [workdayMapOpen, setWorkdayMapOpen] = useState(false);
+  const [whatsNewMode, setWhatsNewMode] = useState<'current' | 'update' | null>(null);
   const [selectedDateOverride, setSelectedDateOverride] = useState<string | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [showMiniWidgetPreview, setShowMiniWidgetPreview] = useState(false);
@@ -331,6 +333,9 @@ function CadenceShell() {
         onOpenSettings={() => handleOpenSettings('workday')}
         onOpenIntegrations={() => handleOpenIntegrations('calendars', null)}
         onOpenWindDown={() => setWindDownOpen(true)}
+        onOpenWorkdayMap={() => setWorkdayMapOpen(true)}
+        onOpenWhatsNew={() => setWhatsNewMode('current')}
+        onOpenUpdateNotes={() => setWhatsNewMode('update')}
         onToggleMiniWidgetPreview={handleToggleMiniWidgetPreview}
         onDismissUpdate={() => setUpdateDismissed(true)}
       />
@@ -596,6 +601,20 @@ function CadenceShell() {
         onClose={() => setWorkdayMapOpen(false)}
         onViewDay={(date) => handleSelectDate(date)}
         onAdjustDay={(date) => handleOpenAdjustForDate(date)}
+      />
+
+      <WhatsNewModal
+        open={whatsNewMode !== null}
+        version={
+          whatsNewMode === 'update' && updateCheck.data?.latest_version
+            ? updateCheck.data.latest_version
+            : state.metrics.app_version
+        }
+        customNotes={whatsNewMode === 'update' ? updateCheck.data?.release_notes : null}
+        releaseUrl={whatsNewMode === 'update' ? updateCheck.data?.release_url : null}
+        isUpdatePreview={whatsNewMode === 'update'}
+        t={t}
+        onClose={() => setWhatsNewMode(null)}
       />
 
       <SleepGapModal

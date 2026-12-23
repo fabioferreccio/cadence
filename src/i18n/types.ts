@@ -29,6 +29,11 @@ export interface Translations {
     alertsSuppressedNote: string;
     demandHubShow: string;
     demandHubHide: string;
+    menuWorkday: string;
+    menuView: string;
+    menuSystem: string;
+    workdayMap: string;
+    whatsNew: string;
   };
   timecard: {
     title: string;
@@ -577,11 +582,18 @@ export interface Translations {
     sectionTitle: string;
     available: string;
     downloadRelease: string;
+    viewNotes: string;
     checkForUpdates: string;
     checking: string;
     upToDate: string;
     unavailable: string;
     dismiss: string;
+  };
+  whatsNew: {
+    title: string;
+    description: string;
+    updateTitle: string;
+    updateDescription: string;
   };
   workdayMap: {
     title: string;
