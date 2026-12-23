@@ -13,6 +13,8 @@ export interface TimecardCardProps {
   locale: Locale;
   isPending: boolean;
   isToday?: boolean;
+  todayDate?: string;
+  cumulativeBalanceMin?: number;
   t: Translations;
   onPunch: (punch: TimecardPunch) => void;
   onOpenAdjust?: () => void;
@@ -26,6 +28,8 @@ export function TimecardCard({
   locale,
   isPending,
   isToday = true,
+  todayDate,
+  cumulativeBalanceMin,
   t,
   onPunch,
   onOpenAdjust,
@@ -54,6 +58,8 @@ export function TimecardCard({
       border: 'var(--focus-border)',
     },
   }[session.status];
+
+  const isFutureDay = Boolean(todayDate && session.workday_date > todayDate);
 
   const isInProgressRemaining =
     isToday &&
@@ -217,7 +223,24 @@ export function TimecardCard({
           </div>
         </div>
 
-        {isInProgressRemaining ? (
+        {isFutureDay ? (
+          <div
+            data-testid="hour-balance-pill"
+            className="bal-scheduled flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+            style={{
+              color: 'var(--muted)',
+              backgroundColor: 'var(--surface-2)',
+              border: '1px solid var(--border-strong)',
+            }}
+          >
+            <span>
+              {t.timecard.scheduledFuture.replace(
+                '{target}',
+                formatMinutesHm(session.target_work_min),
+              )}
+            </span>
+          </div>
+        ) : isInProgressRemaining ? (
           <div
             data-testid="hour-balance-pill"
             className="bal-progress flex flex-col gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold"
@@ -264,6 +287,32 @@ export function TimecardCard({
             <span className="tabular-nums">{formatSignedMinutes(session.balance_min)}</span>
           </div>
         )}
+
+        {cumulativeBalanceMin !== undefined ? (
+          <div
+            data-testid="cumulative-bank-pill"
+            className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs"
+            style={{
+              backgroundColor: 'var(--bg)',
+              border: '1px solid var(--border)',
+            }}
+          >
+            <span style={{ color: 'var(--muted)' }}>{t.timecard.cumulativeBank}</span>
+            <span
+              className="font-semibold tabular-nums"
+              style={{
+                color:
+                  cumulativeBalanceMin < 0
+                    ? 'var(--danger-text)'
+                    : cumulativeBalanceMin > 0
+                      ? 'var(--emerald-text)'
+                      : 'var(--text)',
+              }}
+            >
+              {formatSignedMinutes(cumulativeBalanceMin)}
+            </span>
+          </div>
+        ) : null}
 
         {session.overtime_authorized_min > 0 ? (
           <div

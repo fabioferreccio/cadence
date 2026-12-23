@@ -51,6 +51,8 @@ export const ptBR: Translations = {
     workdayMapBtn: 'Mapa da Jornada',
     viewingDateBanner: 'Visualizando {date}',
     returnToToday: 'Voltar para Hoje',
+    scheduledFuture: 'Agendado · Meta {target}',
+    cumulativeBank: 'Banco Acumulado',
   },
   health: {
     title: 'Saúde Hoje',
@@ -233,6 +235,24 @@ export const ptBR: Translations = {
     alertPreviewSection: 'Prévia de Alertas',
     save: 'Salvar Preferências',
     cancel: 'Cancelar',
+    weekdaysShort: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'],
+    netTargetSummary: 'Meta líquida: {daily}/dia · {weekly}/sem',
+    pomodoroPresetsLabel: 'Predefinições rápidas',
+    pomodoroPresets: {
+      classic: 'Clássico 25/5',
+      deepWork: 'Deep Work 50/10',
+      sprint: 'Sprint 45/10',
+    },
+    unsavedChanges: 'Alterações não salvas',
+    shortcuts: {
+      sectionTitle: 'Atalhos Globais',
+      subtitle: 'Personalize os atalhos do desktop. As alterações são aplicadas ao salvar.',
+      altGrHint: 'Evita conflito com AltGr+W em teclados ABNT2 / internacionais.',
+      saveBtn: 'Salvar Atalhos',
+      savedMsg: 'Atalhos globais salvos.',
+      errorMsg: 'Não foi possível salvar os atalhos globais.',
+      placeholder: 'ex.: CommandOrControl+Shift+Alt+W',
+    },
     holidays: {
       subtitle: 'Em cache offline no SQLite. Alertas de jornada e pausas ficam suprimidos em feriados.',
       countryBadgeLabel: 'País',

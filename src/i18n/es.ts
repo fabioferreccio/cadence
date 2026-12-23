@@ -51,6 +51,8 @@ export const es: Translations = {
     workdayMapBtn: 'Mapa de Jornada',
     viewingDateBanner: 'Viendo {date}',
     returnToToday: 'Volver a Hoy',
+    scheduledFuture: 'Programado · Meta {target}',
+    cumulativeBank: 'Banco Acumulado',
   },
   health: {
     title: 'Salud Hoy',
@@ -233,6 +235,24 @@ export const es: Translations = {
     alertPreviewSection: 'Vista previa de alertas',
     save: 'Guardar Preferencias',
     cancel: 'Cancelar',
+    weekdaysShort: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+    netTargetSummary: 'Meta neta: {daily}/día · {weekly}/sem',
+    pomodoroPresetsLabel: 'Preajustes rápidos',
+    pomodoroPresets: {
+      classic: 'Clásico 25/5',
+      deepWork: 'Deep Work 50/10',
+      sprint: 'Sprint 45/10',
+    },
+    unsavedChanges: 'Cambios sin guardar',
+    shortcuts: {
+      sectionTitle: 'Atajos Globales',
+      subtitle: 'Personaliza los atajos de escritorio. Los cambios se aplican al guardar.',
+      altGrHint: 'Evita conflictos con AltGr+W en teclados internacionales.',
+      saveBtn: 'Guardar Atajos',
+      savedMsg: 'Atajos globales guardados.',
+      errorMsg: 'No se pudieron guardar los atajos globales.',
+      placeholder: 'ej. CommandOrControl+Shift+Alt+W',
+    },
     holidays: {
       subtitle: 'En caché offline en SQLite. Las alertas se suprimen en días festivos.',
       countryBadgeLabel: 'País',

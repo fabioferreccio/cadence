@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Switch from '@radix-ui/react-switch';
 import * as Tabs from '@radix-ui/react-tabs';
 import {
+  CalendarDays,
   CalendarPlus,
+  Clock,
   Download,
   ExternalLink,
+  HardDrive,
+  Heart,
+  Keyboard,
   Palmtree,
   RefreshCw,
   ShieldCheck,
@@ -16,6 +21,7 @@ import {
 import { z } from 'zod';
 import type {
   BackupScope,
+  GlobalShortcutItem,
   HolidayScope,
   ImportMode,
   Locale,
@@ -23,6 +29,7 @@ import type {
   TimeOffKind,
   WorkdaySettings,
 } from '../../api/cadenceClient';
+import { Time24Input } from '../../components/Time24Input';
 import { triggerBlobDownload } from '../../components/downloadHelper';
 import {
   useAddCustomHoliday,
@@ -30,13 +37,15 @@ import {
   useDeleteHoliday,
   useDeleteTimeOff,
   useExportBackup,
+  useGlobalShortcuts,
   useHolidays,
   useImportBackup,
+  useSaveGlobalShortcuts,
   useSaveTimeOff,
   useSyncHolidays,
   useTimeOffList,
 } from '../../hooks/useCadenceData';
-import type { Translations } from '../../hooks/useI18n';
+import { formatMinutesHm, type Translations } from '../../hooks/useI18n';
 
 export type SettingsTab = 'workday' | 'wellness' | 'holidays' | 'desktop' | 'backup';
 
@@ -206,6 +215,51 @@ const inputStyle = {
 
 const SETTINGS_TABS: SettingsTab[] = ['workday', 'wellness', 'holidays', 'desktop', 'backup'];
 
+const HOLIDAY_COUNTRIES = [
+  { code: 'BR', label: 'BR — Brasil' },
+  { code: 'US', label: 'US — United States' },
+  { code: 'PT', label: 'PT — Portugal' },
+  { code: 'ES', label: 'ES — España' },
+  { code: 'IT', label: 'IT — Italia' },
+  { code: 'AR', label: 'AR — Argentina' },
+  { code: 'MX', label: 'MX — México' },
+  { code: 'DE', label: 'DE — Deutschland' },
+  { code: 'GB', label: 'GB — United Kingdom' },
+  { code: 'CA', label: 'CA — Canada' },
+] as const;
+
+function parseHhMmToMinutes(hhmm: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+function parseWorkdaysCsv(csv: string): number[] {
+  const nums = csv
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 7);
+  return Array.from(new Set(nums)).sort((a, b) => a - b);
+}
+
+function renderTabIcon(tabKey: SettingsTab) {
+  switch (tabKey) {
+    case 'workday':
+      return <Clock size={14} aria-hidden="true" className="shrink-0" />;
+    case 'wellness':
+      return <Heart size={14} aria-hidden="true" className="shrink-0" />;
+    case 'holidays':
+      return <CalendarDays size={14} aria-hidden="true" className="shrink-0" />;
+    case 'desktop':
+      return <Keyboard size={14} aria-hidden="true" className="shrink-0" />;
+    case 'backup':
+      return <HardDrive size={14} aria-hidden="true" className="shrink-0" />;
+  }
+}
+
 export function SettingsModal({
   open,
   initialTab,
@@ -252,12 +306,20 @@ export function SettingsModal({
     message: string;
   } | null>(null);
 
+  // Global shortcuts state
+  const [shortcutsDraft, setShortcutsDraft] = useState<GlobalShortcutItem[]>([]);
+  const [shortcutsFeedback, setShortcutsFeedback] = useState<{
+    kind: 'ok' | 'error';
+    message: string;
+  } | null>(null);
+
   const holidaysQuery = useHolidays(
     currentYear,
-    settings.country_code,
+    draft.country_code || settings.country_code,
     open && activeTab === 'holidays',
   );
   const timeOffQuery = useTimeOffList(open && activeTab === 'holidays');
+  const globalShortcutsQuery = useGlobalShortcuts(open && activeTab === 'desktop');
   const updateCheckQuery = useCheckForUpdates(false);
   const syncHolidaysMutation = useSyncHolidays();
   const addHolidayMutation = useAddCustomHoliday();
@@ -266,6 +328,7 @@ export function SettingsModal({
   const deleteTimeOffMutation = useDeleteTimeOff();
   const exportBackupMutation = useExportBackup();
   const importBackupMutation = useImportBackup();
+  const saveGlobalShortcutsMutation = useSaveGlobalShortcuts();
 
   const wasOpenRef = useRef(false);
 
@@ -281,9 +344,98 @@ export function SettingsModal({
       setTimeOffLabel('');
       setTimeOffFeedback(null);
       setBackupFeedback(null);
+      setShortcutsFeedback(null);
     }
     wasOpenRef.current = open;
   }, [open, settings, initialTab, workdayDate]);
+
+  useEffect(() => {
+    if (globalShortcutsQuery.data) {
+      setShortcutsDraft(globalShortcutsQuery.data);
+    }
+  }, [globalShortcutsQuery.data]);
+
+  const selectedWorkdays = useMemo(
+    () => parseWorkdaysCsv(draft.workdays_csv),
+    [draft.workdays_csv],
+  );
+
+  const netTargetInfo = useMemo(() => {
+    const startMin = parseHhMmToMinutes(draft.start_time);
+    const endMin = parseHhMmToMinutes(draft.end_time);
+    const lunchMin = clampNumber(numDraft.lunch_duration_min, 'lunch_duration_min');
+    if (startMin === null || endMin === null || endMin <= startMin) {
+      return null;
+    }
+    const dailyMin = Math.max(0, endMin - startMin - lunchMin);
+    const weeklyMin = dailyMin * selectedWorkdays.length;
+    return {
+      daily: formatMinutesHm(dailyMin),
+      weekly: formatMinutesHm(weeklyMin),
+    };
+  }, [draft.start_time, draft.end_time, numDraft.lunch_duration_min, selectedWorkdays.length]);
+
+  const hasUnsavedChanges = useMemo(() => {
+    const baseNums = toNumberDraft(settings);
+    const numChanged = (Object.keys(baseNums) as NumberDraftKey[]).some(
+      (k) => numDraft[k] !== baseNums[k],
+    );
+    if (numChanged) return true;
+    return (
+      draft.start_time !== settings.start_time ||
+      draft.end_time !== settings.end_time ||
+      draft.workdays_csv !== settings.workdays_csv ||
+      draft.lunch_time !== settings.lunch_time ||
+      draft.coffee_time !== settings.coffee_time ||
+      draft.snack_time !== settings.snack_time ||
+      draft.bundle_micro_breaks !== settings.bundle_micro_breaks ||
+      draft.coffee_enabled !== settings.coffee_enabled ||
+      draft.snack_enabled !== settings.snack_enabled ||
+      draft.locale !== settings.locale ||
+      draft.country_code !== settings.country_code ||
+      draft.theme !== settings.theme ||
+      draft.auto_dnd_meetings !== settings.auto_dnd_meetings ||
+      (draft.auto_orchestrate_workday ?? true) !== (settings.auto_orchestrate_workday ?? true) ||
+      draft.tier3_break_overlay !== settings.tier3_break_overlay ||
+      draft.widget_fade_idle !== settings.widget_fade_idle
+    );
+  }, [draft, numDraft, settings]);
+
+  const handleToggleWorkday = (dayNum: number) => {
+    const exists = selectedWorkdays.includes(dayNum);
+    const nextDays = exists
+      ? selectedWorkdays.filter((d) => d !== dayNum)
+      : [...selectedWorkdays, dayNum].sort((a, b) => a - b);
+    update('workdays_csv', nextDays.join(','));
+  };
+
+  const applyPomodoroPreset = (pomo: number, shortBrk: number, longBrk: number, cycles: number) => {
+    setNumDraft((prev) => ({
+      ...prev,
+      pomodoro_min: String(pomo),
+      short_break_min: String(shortBrk),
+      long_break_min: String(longBrk),
+      cycles_before_long: String(cycles),
+    }));
+  };
+
+  const handleCountryQuickChange = (nextCountry: string) => {
+    update('country_code', nextCountry);
+    onSave({ ...settings, country_code: nextCountry });
+  };
+
+  const handleSaveShortcuts = async () => {
+    setShortcutsFeedback(null);
+    try {
+      await saveGlobalShortcutsMutation.mutateAsync(shortcutsDraft);
+      setShortcutsFeedback({ kind: 'ok', message: t.settings.shortcuts.savedMsg });
+    } catch (err) {
+      setShortcutsFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : t.settings.shortcuts.errorMsg,
+      });
+    }
+  };
 
   const update = <K extends keyof WorkdaySettings>(key: K, value: WorkdaySettings[K]) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
@@ -514,7 +666,7 @@ export function SettingsModal({
           className="fixed inset-0 z-[100] backdrop-blur-sm"
           style={{ backgroundColor: 'var(--backdrop)' }}
         />
-        <Dialog.Content className="cadence-solid fixed top-1/2 left-1/2 z-[110] flex max-h-[88vh] w-[680px] max-w-[95vw] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl p-5">
+        <Dialog.Content className="cadence-solid fixed top-1/2 left-1/2 z-[110] flex max-h-[88vh] w-[740px] max-w-[96vw] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl p-5">
           <div className="flex items-start justify-between gap-2">
             <div>
               <Dialog.Title className="text-base font-semibold">{t.settings.title}</Dialog.Title>
@@ -536,12 +688,13 @@ export function SettingsModal({
 
           <form onSubmit={handleSubmit} className="mt-4 flex min-h-0 flex-1 flex-col gap-4">
             <Tabs.Root
+              orientation="vertical"
               value={activeTab}
               onValueChange={(value) => setActiveTab(value as SettingsTab)}
-              className="flex min-h-0 flex-1 flex-col gap-3"
+              className="flex min-h-0 flex-1 flex-col gap-4 sm:flex-row"
             >
               <Tabs.List
-                className="grid grid-cols-2 gap-1 rounded-xl border p-1 sm:grid-cols-5"
+                className="flex w-full shrink-0 flex-row gap-1 overflow-x-auto rounded-xl border p-1.5 sm:w-48 sm:flex-col sm:overflow-x-visible"
                 style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
               >
                 {SETTINGS_TABS.map((tabKey) => {
@@ -550,7 +703,7 @@ export function SettingsModal({
                     <Tabs.Trigger
                       key={tabKey}
                       value={tabKey}
-                      className="cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-semibold transition"
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold whitespace-nowrap transition"
                       style={
                         isActive
                           ? {
@@ -564,7 +717,8 @@ export function SettingsModal({
                             }
                       }
                     >
-                      {t.settings.tabs[tabKey]}
+                      {renderTabIcon(tabKey)}
+                      <span className="truncate">{t.settings.tabs[tabKey]}</span>
                     </Tabs.Trigger>
                   );
                 })}
@@ -577,11 +731,11 @@ export function SettingsModal({
                       <label htmlFor="set-start" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
                         {t.settings.startTime}
                       </label>
-                      <input
+                      <Time24Input
                         id="set-start"
-                        type="time"
                         value={draft.start_time}
-                        onChange={(e) => update('start_time', e.target.value)}
+                        onChange={(val) => update('start_time', val)}
+                        placeholder="08:00"
                         className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
                         style={inputStyle}
                       />
@@ -590,28 +744,122 @@ export function SettingsModal({
                       <label htmlFor="set-end" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
                         {t.settings.endTime}
                       </label>
-                      <input
+                      <Time24Input
                         id="set-end"
-                        type="time"
                         value={draft.end_time}
-                        onChange={(e) => update('end_time', e.target.value)}
+                        onChange={(val) => update('end_time', val)}
+                        placeholder="17:24"
                         className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
                         style={inputStyle}
                       />
                     </div>
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor="set-workdays" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
-                        {t.settings.workdays}
-                      </label>
-                      <input
-                        id="set-workdays"
-                        type="text"
-                        value={draft.workdays_csv}
-                        onChange={(e) => update('workdays_csv', e.target.value)}
-                        className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
-                        style={inputStyle}
-                      />
+                  </div>
+
+                  {netTargetInfo ? (
+                    <div
+                      data-testid="net-target-summary-pill"
+                      className="inline-flex items-center self-start rounded-full border px-3 py-1 text-[11px] font-semibold tabular-nums"
+                      style={{
+                        backgroundColor: 'var(--focus-soft)',
+                        borderColor: 'var(--focus-border)',
+                        color: 'var(--focus-text)',
+                      }}
+                    >
+                      {t.settings.netTargetSummary
+                        .replace('{daily}', netTargetInfo.daily)
+                        .replace('{weekly}', netTargetInfo.weekly)}
                     </div>
+                  ) : null}
+
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                      {t.settings.workdays}
+                    </span>
+                    <div
+                      role="group"
+                      aria-label={t.settings.workdays}
+                      className="flex flex-wrap gap-1.5"
+                    >
+                      {t.settings.weekdaysShort.map((dayLabel, idx) => {
+                        const dayNum = idx + 1;
+                        const active = selectedWorkdays.includes(dayNum);
+                        return (
+                          <button
+                            key={dayNum}
+                            type="button"
+                            data-testid={`workday-pill-${dayNum}`}
+                            aria-pressed={active}
+                            onClick={() => handleToggleWorkday(dayNum)}
+                            className="cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition"
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: 'var(--focus-soft)',
+                                    borderColor: 'var(--focus-border)',
+                                    color: 'var(--focus-text)',
+                                  }
+                                : {
+                                    backgroundColor: 'var(--bg)',
+                                    borderColor: 'var(--border)',
+                                    color: 'var(--muted)',
+                                  }
+                            }
+                          >
+                            {dayLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                      {t.settings.pomodoroPresetsLabel}
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="preset-pomo-classic"
+                        onClick={() => applyPomodoroPreset(25, 5, 15, 4)}
+                        className="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-90"
+                        style={{
+                          backgroundColor: 'var(--surface-2)',
+                          borderColor: 'var(--border-strong)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        {t.settings.pomodoroPresets.classic}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="preset-pomo-deep"
+                        onClick={() => applyPomodoroPreset(50, 10, 20, 3)}
+                        className="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-90"
+                        style={{
+                          backgroundColor: 'var(--surface-2)',
+                          borderColor: 'var(--border-strong)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        {t.settings.pomodoroPresets.deepWork}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="preset-pomo-sprint"
+                        onClick={() => applyPomodoroPreset(45, 10, 15, 4)}
+                        className="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-medium transition hover:opacity-90"
+                        style={{
+                          backgroundColor: 'var(--surface-2)',
+                          borderColor: 'var(--border-strong)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        {t.settings.pomodoroPresets.sprint}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
                     <div className="flex flex-col gap-1">
                       <label htmlFor="set-max-ot" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
                         {t.settings.maxOvertime}
@@ -762,11 +1010,11 @@ export function SettingsModal({
                       <label htmlFor="set-lunch-time" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
                         {t.settings.lunchTime}
                       </label>
-                      <input
+                      <Time24Input
                         id="set-lunch-time"
-                        type="time"
                         value={draft.lunch_time}
-                        onChange={(e) => update('lunch_time', e.target.value)}
+                        onChange={(val) => update('lunch_time', val)}
+                        placeholder="12:00"
                         className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
                         style={inputStyle}
                       />
@@ -805,11 +1053,11 @@ export function SettingsModal({
                       <label htmlFor="set-coffee-time" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
                         {t.settings.coffeeTime}
                       </label>
-                      <input
+                      <Time24Input
                         id="set-coffee-time"
-                        type="time"
                         value={draft.coffee_time}
-                        onChange={(e) => update('coffee_time', e.target.value)}
+                        onChange={(val) => update('coffee_time', val)}
+                        placeholder="10:00"
                         className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
                         style={inputStyle}
                       />
@@ -818,11 +1066,11 @@ export function SettingsModal({
                       <label htmlFor="set-snack-time" className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
                         {t.settings.snackTime}
                       </label>
-                      <input
+                      <Time24Input
                         id="set-snack-time"
-                        type="time"
                         value={draft.snack_time}
-                        onChange={(e) => update('snack_time', e.target.value)}
+                        onChange={(val) => update('snack_time', val)}
+                        placeholder="15:30"
                         className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
                         style={inputStyle}
                       />
@@ -870,26 +1118,49 @@ export function SettingsModal({
                         {t.settings.holidays.subtitle}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={syncHolidaysMutation.isPending}
-                      onClick={() => void handleSyncHolidays()}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
-                      style={{
-                        backgroundColor: 'var(--emerald-soft)',
-                        borderColor: 'var(--emerald-border)',
-                        color: 'var(--emerald-text)',
-                      }}
-                    >
-                      <RefreshCw
-                        size={12}
-                        aria-hidden="true"
-                        className={syncHolidaysMutation.isPending ? 'animate-spin' : undefined}
-                      />
-                      {syncHolidaysMutation.isPending
-                        ? t.settings.holidays.syncing
-                        : t.settings.holidays.syncBtn}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label htmlFor="holidays-country-select" className="sr-only">
+                        {t.settings.countryCode}
+                      </label>
+                      <select
+                        id="holidays-country-select"
+                        data-testid="holidays-country-select"
+                        aria-label={t.settings.countryCode}
+                        value={draft.country_code}
+                        onChange={(e) => handleCountryQuickChange(e.target.value)}
+                        className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold"
+                        style={inputStyle}
+                      >
+                        {HOLIDAY_COUNTRIES.map((country) => (
+                          <option key={country.code} value={country.code}>
+                            {country.label}
+                          </option>
+                        ))}
+                        {!HOLIDAY_COUNTRIES.some((c) => c.code === draft.country_code) ? (
+                          <option value={draft.country_code}>{draft.country_code}</option>
+                        ) : null}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={syncHolidaysMutation.isPending}
+                        onClick={() => void handleSyncHolidays()}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                        style={{
+                          backgroundColor: 'var(--emerald-soft)',
+                          borderColor: 'var(--emerald-border)',
+                          color: 'var(--emerald-text)',
+                        }}
+                      >
+                        <RefreshCw
+                          size={12}
+                          aria-hidden="true"
+                          className={syncHolidaysMutation.isPending ? 'animate-spin' : undefined}
+                        />
+                        {syncHolidaysMutation.isPending
+                          ? t.settings.holidays.syncing
+                          : t.settings.holidays.syncBtn}
+                      </button>
+                    </div>
                   </div>
 
                   {holidayFeedback ? (
@@ -1250,12 +1521,6 @@ export function SettingsModal({
                       </ul>
                     )}
                   </div>
-                  <SwitchRow
-                    id="set-auto-orchestrate"
-                    label={t.settings.autoOrchestrateWorkday}
-                    checked={draft.auto_orchestrate_workday ?? true}
-                    onCheckedChange={(checked) => update('auto_orchestrate_workday', checked)}
-                  />
                 </Tabs.Content>
 
                 <Tabs.Content value="desktop" className="flex flex-col gap-3">
@@ -1435,12 +1700,137 @@ export function SettingsModal({
                       ) : null}
                     </div>
                   </div>
-                  <SwitchRow
-                    id="set-auto-orchestrate"
-                    label={t.settings.autoOrchestrateWorkday}
-                    checked={draft.auto_orchestrate_workday ?? true}
-                    onCheckedChange={(checked) => update('auto_orchestrate_workday', checked)}
-                  />
+
+                  <div
+                    data-testid="global-shortcuts-section"
+                    className="mt-1 flex flex-col gap-2.5 rounded-lg border p-3"
+                    style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-bold tracking-wider uppercase" style={{ color: 'var(--muted)' }}>
+                        {t.settings.shortcuts.sectionTitle}
+                      </span>
+                      <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                        {t.settings.shortcuts.subtitle}
+                      </p>
+                      <p className="text-[10px]" style={{ color: 'var(--focus-text)' }}>
+                        {t.settings.shortcuts.altGrHint}
+                      </p>
+                    </div>
+
+                    {shortcutsDraft.length > 0 ? (
+                      <div className="flex flex-col gap-2" data-testid="global-shortcuts-list">
+                        {shortcutsDraft.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"
+                            style={{
+                              backgroundColor: 'var(--surface-solid)',
+                              borderColor: 'var(--border)',
+                            }}
+                          >
+                            <label
+                              htmlFor={`shortcut-input-${item.id}`}
+                              className="min-w-[140px] flex-1 font-medium"
+                            >
+                              {item.label}
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <input
+                                id={`shortcut-input-${item.id}`}
+                                data-testid={`shortcut-input-${item.id}`}
+                                type="text"
+                                placeholder={t.settings.shortcuts.placeholder}
+                                value={item.accelerator ?? ''}
+                                onChange={(e) => {
+                                  const nextVal = e.target.value;
+                                  setShortcutsDraft((prev) =>
+                                    prev.map((s) =>
+                                      s.id === item.id
+                                        ? { ...s, accelerator: nextVal || null }
+                                        : s,
+                                    ),
+                                  );
+                                }}
+                                className="w-52 rounded-lg border px-2 py-1 font-mono text-[11px]"
+                                style={inputStyle}
+                              />
+                              <Switch.Root
+                                id={`shortcut-switch-${item.id}`}
+                                aria-label={item.label}
+                                checked={item.enabled}
+                                onCheckedChange={(checked) => {
+                                  setShortcutsDraft((prev) =>
+                                    prev.map((s) =>
+                                      s.id === item.id ? { ...s, enabled: checked } : s,
+                                    ),
+                                  );
+                                }}
+                                className="relative h-5 w-9 shrink-0 cursor-pointer rounded-full border transition"
+                                style={{
+                                  backgroundColor: item.enabled
+                                    ? 'var(--focus)'
+                                    : 'var(--surface-2)',
+                                  borderColor: item.enabled
+                                    ? 'var(--focus-border)'
+                                    : 'var(--border-strong)',
+                                }}
+                              >
+                                <Switch.Thumb
+                                  className="block h-3.5 w-3.5 rounded-full bg-white transition-transform"
+                                  style={{
+                                    transform: item.enabled
+                                      ? 'translateX(17px)'
+                                      : 'translateX(2px)',
+                                  }}
+                                />
+                              </Switch.Root>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {shortcutsFeedback ? (
+                      <div
+                        role={shortcutsFeedback.kind === 'error' ? 'alert' : 'status'}
+                        data-testid="shortcuts-feedback"
+                        className="rounded-lg border px-3 py-1.5 text-xs"
+                        style={
+                          shortcutsFeedback.kind === 'error'
+                            ? {
+                                backgroundColor: 'var(--danger-soft)',
+                                borderColor: 'var(--danger-border)',
+                                color: 'var(--danger-text)',
+                              }
+                            : {
+                                backgroundColor: 'var(--emerald-soft)',
+                                borderColor: 'var(--emerald-border)',
+                                color: 'var(--emerald-text)',
+                              }
+                        }
+                      >
+                        {shortcutsFeedback.message}
+                      </div>
+                    ) : null}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        data-testid="save-shortcuts-btn"
+                        disabled={saveGlobalShortcutsMutation.isPending}
+                        onClick={() => void handleSaveShortcuts()}
+                        className="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                        style={{
+                          backgroundColor: 'var(--emerald-soft)',
+                          borderColor: 'var(--emerald-border)',
+                          color: 'var(--emerald-text)',
+                        }}
+                      >
+                        {t.settings.shortcuts.saveBtn}
+                      </button>
+                    </div>
+                  </div>
                 </Tabs.Content>
 
                 <Tabs.Content value="backup" className="flex flex-col gap-3">
@@ -1593,30 +1983,47 @@ export function SettingsModal({
               </div>
             </Tabs.Root>
 
-            <div className="flex justify-end gap-2 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
-              <button
-                type="button"
-                onClick={onClose}
-                className="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium"
-                style={{
-                  backgroundColor: 'var(--surface-2)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text)',
-                }}
-              >
-                {t.settings.cancel}
-              </button>
-              <button
-                type="submit"
-                disabled={isPending}
-                className="cursor-pointer rounded-lg border px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
-                style={{
-                  backgroundColor: 'var(--focus)',
-                  borderColor: 'var(--focus-border)',
-                }}
-              >
-                {t.settings.save}
-              </button>
+            <div className="flex items-center justify-between gap-2 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
+              <div>
+                {hasUnsavedChanges ? (
+                  <span
+                    data-testid="settings-unsaved-badge"
+                    className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--amber-soft)',
+                      borderColor: 'var(--amber-border)',
+                      color: 'var(--amber-text)',
+                    }}
+                  >
+                    {t.settings.unsavedChanges}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium"
+                  style={{
+                    backgroundColor: 'var(--surface-2)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  {t.settings.cancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="cursor-pointer rounded-lg border px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                  style={{
+                    backgroundColor: 'var(--focus)',
+                    borderColor: 'var(--focus-border)',
+                  }}
+                >
+                  {t.settings.save}
+                </button>
+              </div>
             </div>
           </form>
         </Dialog.Content>

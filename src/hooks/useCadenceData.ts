@@ -10,6 +10,7 @@ import type {
   CustomHolidayInput,
   DemandStatus,
   ExternalCalendarEventDraft,
+  GlobalShortcutItem,
   HolidayScope,
   ImportMode,
   LocalAiConfig,
@@ -36,6 +37,7 @@ export const CADENCE_TIME_OFF_KEY = ['cadence', 'time-off'] as const;
 export const CADENCE_UPDATE_CHECK_KEY = ['cadence', 'update-check'] as const;
 export const CADENCE_DAY_OVERVIEW_KEY = ['cadence', 'day-overview'] as const;
 export const CADENCE_WORKDAY_MAP_KEY = ['cadence', 'workday-map'] as const;
+export const CADENCE_GLOBAL_SHORTCUTS_KEY = ['cadence', 'global-shortcuts'] as const;
 
 export function useBootstrapState() {
   const client = useCadenceClient();
@@ -755,6 +757,26 @@ export function useSetTrackingStartDate() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: CADENCE_WORKDAY_MAP_KEY });
       void queryClient.invalidateQueries({ queryKey: CADENCE_MONTHLY_REPORT_KEY });
+    },
+  });
+}
+
+export function useGlobalShortcuts(enabled = true) {
+  const client = useCadenceClient();
+  return useQuery({
+    queryKey: CADENCE_GLOBAL_SHORTCUTS_KEY,
+    queryFn: () => client.getGlobalShortcuts(),
+    enabled,
+  });
+}
+
+export function useSaveGlobalShortcuts() {
+  const client = useCadenceClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (shortcuts: GlobalShortcutItem[]) => client.saveGlobalShortcuts(shortcuts),
+    onSuccess: (next) => {
+      queryClient.setQueryData<GlobalShortcutItem[]>(CADENCE_GLOBAL_SHORTCUTS_KEY, next);
     },
   });
 }

@@ -54,6 +54,8 @@ export interface Translations {
     workdayMapBtn: string;
     viewingDateBanner: string;
     returnToToday: string;
+    scheduledFuture: string;
+    cumulativeBank: string;
   };
   health: {
     title: string;
@@ -217,6 +219,24 @@ export interface Translations {
     alertPreviewSection: string;
     save: string;
     cancel: string;
+    weekdaysShort: [string, string, string, string, string, string, string];
+    netTargetSummary: string;
+    pomodoroPresetsLabel: string;
+    pomodoroPresets: {
+      classic: string;
+      deepWork: string;
+      sprint: string;
+    };
+    unsavedChanges: string;
+    shortcuts: {
+      sectionTitle: string;
+      subtitle: string;
+      altGrHint: string;
+      saveBtn: string;
+      savedMsg: string;
+      errorMsg: string;
+      placeholder: string;
+    };
     holidays: {
       subtitle: string;
       countryBadgeLabel: string;

@@ -51,6 +51,8 @@ export const en: Translations = {
     workdayMapBtn: 'Workday Map',
     viewingDateBanner: 'Viewing {date}',
     returnToToday: 'Return to Today',
+    scheduledFuture: 'Scheduled · {target} target',
+    cumulativeBank: 'Cumulative Bank',
   },
   health: {
     title: "Today's Health",
@@ -233,6 +235,24 @@ export const en: Translations = {
     alertPreviewSection: 'Alert Preview',
     save: 'Save Preferences',
     cancel: 'Cancel',
+    weekdaysShort: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    netTargetSummary: 'Net target: {daily}/day · {weekly}/wk',
+    pomodoroPresetsLabel: 'Quick presets',
+    pomodoroPresets: {
+      classic: 'Classic 25/5',
+      deepWork: 'Deep Work 50/10',
+      sprint: 'Sprint 45/10',
+    },
+    unsavedChanges: 'Unsaved changes',
+    shortcuts: {
+      sectionTitle: 'Global Shortcuts',
+      subtitle: 'Customize desktop hotkeys. Changes apply immediately after saving.',
+      altGrHint: 'Avoids AltGr+W conflict on ABNT2 / international keyboards.',
+      saveBtn: 'Save Shortcuts',
+      savedMsg: 'Global shortcuts saved.',
+      errorMsg: 'Could not save global shortcuts.',
+      placeholder: 'e.g. CommandOrControl+Shift+Alt+W',
+    },
     holidays: {
       subtitle: 'Cached offline in SQLite. Workday and break alerts are suppressed on holidays.',
       countryBadgeLabel: 'Country',

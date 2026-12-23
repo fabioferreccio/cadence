@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Clock, X } from 'lucide-react';
 import type { AdjustTimecardInput, WorkdaySession } from '../../api/cadenceClient';
+import { Time24Input } from '../../components/Time24Input';
 import { useAdjustTimecard, useDayOverview } from '../../hooks/useCadenceData';
 import type { Translations } from '../../hooks/useI18n';
 
@@ -185,11 +186,11 @@ export function AdjustTimecardModal({
                 >
                   {t.adjustTimecard.clockIn}
                 </label>
-                <input
+                <Time24Input
                   id="adj-clock-in"
-                  type="time"
                   value={clockIn}
-                  onChange={(e) => setClockIn(e.target.value)}
+                  onChange={setClockIn}
+                  placeholder="08:00"
                   className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
                   style={inputStyle}
                 />
@@ -203,11 +204,11 @@ export function AdjustTimecardModal({
                 >
                   {t.adjustTimecard.lunchOut}
                 </label>
-                <input
+                <Time24Input
                   id="adj-lunch-out"
-                  type="time"
                   value={lunchOut}
-                  onChange={(e) => setLunchOut(e.target.value)}
+                  onChange={setLunchOut}
+                  placeholder="12:00"
                   className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
                   style={inputStyle}
                 />
@@ -221,11 +222,11 @@ export function AdjustTimecardModal({
                 >
                   {t.adjustTimecard.lunchIn}
                 </label>
-                <input
+                <Time24Input
                   id="adj-lunch-in"
-                  type="time"
                   value={lunchIn}
-                  onChange={(e) => setLunchIn(e.target.value)}
+                  onChange={setLunchIn}
+                  placeholder="13:00"
                   className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
                   style={inputStyle}
                 />
@@ -239,11 +240,11 @@ export function AdjustTimecardModal({
                 >
                   {t.adjustTimecard.clockOut}
                 </label>
-                <input
+                <Time24Input
                   id="adj-clock-out"
-                  type="time"
                   value={clockOut}
-                  onChange={(e) => setClockOut(e.target.value)}
+                  onChange={setClockOut}
+                  placeholder="17:24"
                   className="rounded-lg border px-2.5 py-1.5 text-xs tabular-nums"
                   style={inputStyle}
                 />

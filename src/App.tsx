@@ -321,6 +321,8 @@ function CadenceShell() {
             locale={locale}
             isPending={punchTimecard.isPending}
             isToday={isToday}
+            todayDate={state.workday_date}
+            cumulativeBalanceMin={state.cumulative_balance_min ?? 0}
             t={t}
             onPunch={(punch) => punchTimecard.mutate(punch)}
             onOpenAdjust={

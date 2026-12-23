@@ -51,6 +51,8 @@ export const it: Translations = {
     workdayMapBtn: 'Mappa Giornata',
     viewingDateBanner: 'Visualizzando {date}',
     returnToToday: 'Torna a Oggi',
+    scheduledFuture: 'Programmato · Obiettivo {target}',
+    cumulativeBank: 'Banca Ore Cumulata',
   },
   health: {
     title: 'Benessere Oggi',
@@ -233,6 +235,24 @@ export const it: Translations = {
     alertPreviewSection: 'Anteprima Avvisi',
     save: 'Salva Preferenze',
     cancel: 'Annulla',
+    weekdaysShort: ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'],
+    netTargetSummary: 'Obiettivo netto: {daily}/giorno · {weekly}/sett',
+    pomodoroPresetsLabel: 'Preimpostazioni rapide',
+    pomodoroPresets: {
+      classic: 'Classico 25/5',
+      deepWork: 'Deep Work 50/10',
+      sprint: 'Sprint 45/10',
+    },
+    unsavedChanges: 'Modifiche non salvate',
+    shortcuts: {
+      sectionTitle: 'Scorciatoie Globali',
+      subtitle: 'Personalizza le scorciatoie desktop. Le modifiche si applicano al salvataggio.',
+      altGrHint: 'Evita il conflitto con AltGr+W sulle tastiere internazionali.',
+      saveBtn: 'Salva Scorciatoie',
+      savedMsg: 'Scorciatoie globali salvate.',
+      errorMsg: 'Impossibile salvare le scorciatoie globali.',
+      placeholder: 'es. CommandOrControl+Shift+Alt+W',
+    },
     holidays: {
       subtitle: 'In cache offline in SQLite. Gli avvisi sono soppressi nei giorni festivi.',
       countryBadgeLabel: 'Paese',
