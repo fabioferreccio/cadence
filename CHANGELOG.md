@@ -3,6 +3,27 @@
 All notable changes to **Cadence** (`com.ferreccio.cadence`) are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.6.0] - 2026-12-23
+
+### Breaking Changes
+- None.
+
+### Features
+- **Vertical Sidebar Settings Redesign (`SettingsModal.tsx`)**: Redesigned Preferences with a vertical left sidebar (Linear/Raycast style), 7 interactive weekday toggle pills (`Mon`–`Sun`) replacing `1,2,3,4,5` CSV input, live net target summary (`8h 24m/day · 42h/week`), 1-click Pomodoro presets (`25/5`, `50/10`, `45/10`), and unsaved-changes indicator.
+- **24-Hour Time Input (`Time24Input.tsx`)**: Replaced native `<input type="time">` in `AdjustTimecardModal` and `SettingsModal` to eliminate Windows WebView2 AM/PM confusion (`12:00 am` vs `12:00 pm`).
+- **Country Selector in Holidays Tab**: Added an interactive country selector (`BR`, `US`, `PT`, `ES`, `IT`, etc.) directly inside `Holidays & Time Off` for 1-click BrasilAPI / Nager.Date switching.
+- **Configurable Global Shortcuts (`get_global_shortcuts`, `save_global_shortcuts`)**: Replaced ABNT2-conflicting `Ctrl+Alt+W` (`AltGr+W = ?`) with `CommandOrControl+Shift+Alt+...` defaults and added per-shortcut editing & enable/disable toggles in `Desktop & Shortcuts`.
+- **Cumulative Bank of Hours (`cumulative_balance_min`)**: `TimecardCard` now displays both daily balance and cumulative bank of hours since `effective_start_date`.
+- **Modular Architecture (`ADR-004`, `ADR-005`), 15-Case AI Evals & Single-Home Docs**: Decomposed `useI18n.ts`, `cadenceClient.ts`, `services.rs`, and `repositories.rs` via Expand–Contract; added `src-tauri/tests/ai_evals.rs`, `scripts/verify-architecture.mjs`, `scripts/verify-docs.mjs`, and 4-quadrant docs in `docs/README.md`.
+
+### Fixes
+- Guaranteed `holiday`, `vacation`, and `day_off` precedence over `future` in `build_workday_map` so upcoming holidays (e.g., Dec 25) and vacations display properly in the Workday Map.
+- Fixed false red `Deficit -504m` on future dates in `TimecardCard`, replacing it with a calm `Scheduled · target` badge.
+- Upgraded `zod` to `4.6.7` (resolving `GHSA-mrhx-c7xc-m3w5`) and upgraded GitHub Actions to Node 24 (`upload-artifact@v7`, `download-artifact@v8`, `sccache-action@v0.0.11`).
+
+### Performance
+- None.
+
 ## [0.5.0] - 2026-12-22
 
 ### Breaking Changes

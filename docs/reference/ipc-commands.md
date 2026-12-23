@@ -10,6 +10,8 @@ All 57 Tauri commands are exposed through the single frontend seam `src/api/cade
 - `set_mini_widget_visibility` — Show or hide the native floating `mini-widget` window.
 - `clamp_widget_bounds` — Clamp saved widget coordinates onto active monitor bounds.
 - `check_for_updates` — Check GitHub Releases for a newer SemVer tag (PAT-aware, silent fallback).
+- `get_global_shortcuts` — Load configurable global desktop shortcuts (ABNT2-safe defaults).
+- `save_global_shortcuts` — Persist and dynamically re-register enabled global desktop shortcuts.
 
 ## Timecard, Wellness, Timer & Multi-Day Navigation
 - `punch_timecard` — Record `clock_in`, `lunch_out`, `lunch_in`, `clock_out`, or `reopen` (with optional auto-orchestration).

@@ -1,7 +1,7 @@
 {
   "name": "cadence",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "license": "MIT",
   "description": "Local-first cross-platform workday companion with Pomodoro, wellness breaks, timecard, calendars, and dev demand hub.",
   "type": "module",
